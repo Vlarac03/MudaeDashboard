@@ -1,0 +1,113 @@
+
+// La casella de dalt de tot (a totes les pestanyes): hi enganxes qualsevol missatge de Mudae i el tauler l'envia on toca
+const tuText = document.getElementById('tuText'), tuMsg = document.getElementById('tuMsg');
+const goTo = (v, name) => `<button type="button" class="cmd to" data-goto="${v}">${esc(name)} →</button>`;
+function pasteOne(text, area = tuText, msg = tuMsg) {  // area i msg: la casella on has enganxat i on surt el missatge
+  text = noEmoji(text);
+  if (!text.trim()) return;
+  // el $bonus parla del $rt i de «claims = 30»: que no es prengui per un $tu (capçalera, o moltes línies amb la font entre parèntesis: «($kt)»)
+  // i el $kt sencer parla de «+1 roll por hora» i del $dk (pisos 11 i 6): tampoc no és un $tu
+  const bonusLike = /bonos del jugador|player bonus|\$build\b|\$towervalue/i.test(text) || (text.match(/\([^)\n]*\$(?:kl?|kt|bk|bw|sw|op|shop)\b[^)\n]*\)/g) || []).length >= 3;
+  const tu = bonusLike ? {} : readTu(text), prev = txt.value;
+  if (('claim' in tu || 'rolls' in tu) && Object.keys(tu).length > 2) {  // el $tu: marca les caselles (i la kakera i les esferes de Millores)
+    window.millTu(text);
+    const P = readPower(text);
+    if (P) try { localStorage.setItem('mudae-poder', JSON.stringify({ ...P, t: Date.now() })); } catch (e) {}
+    RS = learnResets(RS, readResets(text), Date.now());  // el rellotge, amb els reinicis del teu servidor
+    try { localStorage.setItem('mudae-reinici', JSON.stringify(RS)); } catch (e) {}
+    powerDraw(); resetDraw(); applyTu(tu, Date.now()); pendDraw(); area.value = '';
+    msg.innerHTML = '<span class="tag good">' + esc(T('Marcat segons el $tu')) + '</span>';
+    return;
+  }
+  if ('p' in tu && Object.keys(tu).length === 2) {  // «Tiempo restante antes de su próximo $p: 42 min.»
+    applyTu({ p: tu.p }, Date.now()); area.value = '';
+    msg.innerHTML = '<span class="tag good">' + esc(T('Pokéslot marcat')) + '</span>';
+    return;
+  }
+  if (pdRead(text)) {  // abans que «Posar al dia»: «100 / 1.025» sembla el títol d'una sèrie
+    area.value = '';
+    msg.innerHTML = '<span class="tag good">' + esc(T('Pokédex al dia')) + '</span> ' + goTo('coll', T('Col·leccions'));
+    return;
+  }
+  if (/\/\s*1[.,]?\d{3}\s*-\s*\S+\s+\d+\s*\/\s*\d+/.test(text)) {  // una pàgina del $pd («100 / 1.025 - Page 1 / 10»): no és una sèrie
+    msg.innerHTML = '<span class="tag bad">' + esc(T('No ho entenc')) + '</span> ' + esc(T('Per a la Pokédex, enganxa el $pd sumrare (un sol missatge), no les pàgines del $pd.'));
+    return;
+  }
+  const set = /\$set|setting|configuraci|ajuste/i.test(text) ? readSettings(text) : null;
+  if (set) {  // $settings: cada quant hi ha reclam i a quin minut es reinicia tot
+    RS.iv = set.iv; if (set.m != null) RS.m = set.m;
+    try { localStorage.setItem('mudae-reinici', JSON.stringify(RS)); } catch (e) {}
+    resetDraw(); tick(); pendDraw(); area.value = '';
+    msg.innerHTML = '<span class="tag good">' + esc(T('Reclam cada {n} min', { n: set.iv })) + '</span>';
+    return;
+  }
+  const read = millRead(text);  // $k, $kt, $opp, $os, $mmy= o $bonus: diu què ha entès
+  if (read) {
+    area.value = '';
+    msg.innerHTML = '<span class="tag good">' + esc(T('Llegit a Millores')) + '</span> <span class="muted">' + esc(read) + '</span> ' + goTo('mill', T('Millores'));
+    return;
+  }
+  txt.value = text;
+  if (autoKind(true)) {  // el harem, la wishlist o sèries: van a «Posar al dia», que ho desa sol si és segur (una sèrie nova, no)
+    area.value = ''; msg.innerHTML = '';
+    go('eines'); document.getElementById('upd').scrollIntoView({ block: 'start' });
+    if (!autoSave()) updMsg.innerHTML += ' ' + esc(serieSel.value === '__new__' && kindSel.value === 'serie'
+      ? T('És una sèrie nova: comprova el nom i clica «Desar i actualitzar».') : T('Comprova la sèrie i clica «Desar i actualitzar».'));
+    return;
+  }
+  txt.value = prev; syncUpd();
+  msg.innerHTML = '<span class="tag bad">' + esc(T('No ho entenc')) + '</span> ' + esc(T('Enganxa el missatge sencer de Mudae.'));
+}
+// Què ha entès i què falta, sempre a la vista: després de cada enganxada que ha anat bé, les ordres que encara falten
+function pasteAll(text, area = tuText, msg = tuMsg) {
+  pasteOne(text, area, msg);
+  if (!msg.querySelector('.tag.good')) return;
+  pendDraw();
+  const miss = window.PEND_LABELS || [];
+  msg.innerHTML += ' <span class="muted">' + esc(miss.length ? T('Falta: {list}', { list: miss.slice(0, 4).join(' · ') + (miss.length > 4 ? ' …' : '') }) : T('No falta res')) + '</span>';
+}
+tuText.addEventListener('paste', () => setTimeout(() => pasteAll(tuText.value)));
+// Ctrl+V a qualsevol lloc de la pàgina (fora d'una casella de text), o arrossegar-hi un text o un fitxer .txt
+const inField = el => !!(el && el.closest && el.closest('textarea, input, select, [contenteditable]'));
+document.addEventListener('paste', ev => {
+  if (inField(ev.target)) return;
+  const text = ev.clipboardData && ev.clipboardData.getData('text');
+  if (!text || !text.trim()) return;
+  ev.preventDefault(); pasteAll(text);
+});
+document.addEventListener('dragover', ev => {
+  const ty = ev.dataTransfer && [...ev.dataTransfer.types];
+  if (ty && !inField(ev.target) && (ty.includes('text/plain') || ty.includes('Files'))) ev.preventDefault();
+});
+document.addEventListener('drop', ev => {
+  const dt = ev.dataTransfer; if (!dt || inField(ev.target)) return;
+  const f = dt.files && dt.files[0];
+  if (f && (f.type === 'text/plain' || /\.txt$/i.test(f.name))) { ev.preventDefault(); f.text().then(t => pasteAll(t)); return; }
+  const text = dt.getData('text'); if (text && text.trim()) { ev.preventDefault(); pasteAll(text); }
+});
+// «Pendent!»: el que depèn del teu servidor o de tu i encara no has enganxat, amb l'ordre que ho diu. No suposem res.
+const NEED = __NEED__;
+// un avís de gènere de «Pendent!» porta a «Posar al dia» amb aquell gènere ja triat
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-gen]'); if (!b) return;
+  kindSel.value = b.dataset.gen; try { localStorage.setItem('mudae-updKind', kindSel.value); } catch (e) {}
+  syncUpd(); txt.focus();
+});
+function pendDraw() {
+  const out = [], add = (cmd, why, label) => out.push(`<li><button class="cmd" data-copy="${esc(cmd)}">${esc(label || cmd.trim())}</button> <span class="muted">${esc(why)}</span></li>`);
+  if (RS.m == null || !RS.next) add('$tu', T('quan tornen les tirades i el reclam, i el poder de kakera'));
+  if (!RS.iv) add('$settings', T('cada quant hi ha reclam al servidor'));
+  if (!hasBonus()) add('$bonus', T('cada quant pots fer el $rt i quants llocs tens a la wishlist'));
+  if (!M.bp) add('$k', T('les teves insígnies i quant costen al servidor'));
+  if (!M.opps) add('$opz', T('quins personatges tenen esferes (enganxa cada pàgina)'));
+  if ((M.nf == null || !M.tv) && !M.ktCost) add('$kt', T('la torre: quants pisos tens i quant costa el següent'));
+  else if (M.nf == null || !M.tv) out.push(`<li>${goTo('mill', T('Millores'))} <span class="muted">${esc(T('la torre: marca els pisos que tens (o escriu el preu base de la torre)'))}</span></li>`);
+  NEED.forEach(([cmd, why, label, gen]) => gen
+    ? out.push(`<li><button type="button" class="cmd to" data-goto="eines" data-gen="${esc(gen)}">${esc(label)} →</button> <span class="muted">${esc(why)}</span></li>`)
+    : add(cmd, why, label));
+  document.getElementById('pendList').innerHTML = out.join('');
+  document.getElementById('pend').hidden = !out.length;
+  document.getElementById('pendN').textContent = out.length ? T('{n} ordres', { n: out.length }) : '';
+  window.PEND_LABELS = out.map(h => { const m = h.match(/>([^<]+)<\/button>/); return m ? m[1].replace(/ →$/, '') : ''; }).filter(Boolean);
+}
+pendDraw();

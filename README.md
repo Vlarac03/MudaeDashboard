@@ -21,12 +21,12 @@ _Screenshots of the dashboard with sample data._
 1. Install [Python](https://www.python.org/downloads/) 3.12 or newer. On the first screen of the installer, tick «Add python.exe to PATH» (recommended, though it also works without it).
 2. Click the green **Code → Download ZIP** button at the top of this page. Before unzipping it: right-click the ZIP → **Properties** → tick **«Unblock»** → OK (otherwise Windows may block the `.bat` files). Then unzip the folder somewhere you'll keep it (for example, Documents). Don't run it from inside the zip.
 3. Double-click **`Configura.bat`**. Choose your language (English by default), then type your Mudae name (the one in «Belongs to …» on your characters) and, if you want, your server's name. It creates a **Mudae** shortcut on your desktop and opens the dashboard.
-4. In the dashboard, paste what Mudae sends you into the box at the top of the **Today** tab. It works out what each message is and saves it by itself. In this order:
+4. In the dashboard, paste what Mudae sends you into the box at the top, always visible on every tab (or press Ctrl+V anywhere, or drag a text in). It works out what each message is and saves it by itself. In this order:
    - **Your harem**: type `$mma+s` in Discord, copy the message Mudae sends you by DM and paste it.
    - **Your wishlist**: `$wl`.
    - **Each series you collect**: `$imaso <series>` (for example `$imaso Harry Potter`). A new series waits for you: check its name in «Update» and click **Save and update**.
    - **Then, all at once**: in «Update», choose «All your series», copy the command it shows (`$imaa+os Series 1 $ Series 2 $ …`) and paste every message Mudae sends back.
-   - **Your server and you**: the **To do!** box under the paste box lists the commands still missing (`$tu`, `$settings`, `$bonus`, `$k`…). Paste them the same way.
+   - **Your server and you**: the **To do!** box under the paste box (also visible on every tab) lists the commands still missing (`$tu`, `$settings`, `$bonus`, `$k`…). Paste them the same way.
 
 From then on, open the dashboard with the **Mudae** shortcut on your desktop.
 
@@ -61,6 +61,7 @@ More detail, daily use, settings and troubleshooting in the [guide](docs/guide.m
 | --- | --- |
 | `mudae.py` | the whole program, using the Python standard library and openpyxl. Reads `dades/`, writes the Excel file and `dashboard.html`, and runs the local server. |
 | `i18n.py` | Spanish and English texts (the Catalan text is the key). |
+| `web/` | the dashboard's JavaScript and style, one file per tab. |
 | `oc.html` | the `$oc` helper, with no dependencies. |
 | `oq.html` | the `$oq` helper, with no dependencies. |
 | `lib/` | openpyxl and et_xmlfile, bundled so it works without `pip install`. |

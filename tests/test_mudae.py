@@ -372,13 +372,13 @@ class Seguretat(unittest.TestCase):
         import zipfile
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
-            for n in ("mudae-dashboard-main/", "mudae-dashboard-main/mudae.py", "mudae-dashboard-main/lib/x.py",
+            for n in ("mudae-dashboard-main/", "mudae-dashboard-main/mudae.py", "mudae-dashboard-main/lib/x.py", "mudae-dashboard-main/web/x.js",
                       "mudae-dashboard-main/dades/config.json", "mudae-dashboard-main/Dades/config.json",
                       "mudae-dashboard-main/DADES./config.json", "mudae-dashboard-main/../fora.py", "mudae-dashboard-main/C:/x.py"):
                 z.writestr(n, "")
             z.writestr("mudae-dashboard-main/Actualitza.bat", "@echo off\necho hola\n")
         files = mudae.zip_files(zipfile.ZipFile(buf))
-        self.assertEqual(sorted(files), ["Actualitza.bat", "lib/x.py", "mudae.py"])
+        self.assertEqual(sorted(files), ["Actualitza.bat", "lib/x.py", "mudae.py", "web/x.js"])
         self.assertEqual(files["Actualitza.bat"], b"@echo off\r\necho hola\r\n")  # cmd vol CRLF
 
 
