@@ -21,12 +21,12 @@ _Captures del tauler amb dades d'exemple._
 1. Instal·la [Python](https://www.python.org/downloads/) 3.12 o més nou. A la primera pantalla de l'instal·lador, marca «Add python.exe to PATH» (recomanat, tot i que sense també funciona).
 2. Clica el botó verd **Code → Download ZIP** a dalt d'aquesta pàgina. Abans de descomprimir-lo: clic dret al ZIP → **Propietats** → marca **«Desbloqueja»** → D'acord (si no, Windows pot bloquejar els `.bat`). Després descomprimeix la carpeta on la vulguis tenir (per exemple, a Documents). No l'obris des de dins del zip.
 3. Doble clic a **`Configura.bat`**. Tria l'idioma (el 3 és el català), escriu el teu nom a Mudae (el que surt a «Pertenece a …» als teus personatges) i, si vols, el del servidor. Crea l'accés directe **Mudae** a l'escriptori i obre el tauler.
-4. Al tauler, enganxa el que t'envia Mudae a la casella de dalt de la pestanya **Avui**. Endevina què és cada missatge i el desa sol. Per ordre:
+4. Al tauler, enganxa el que t'envia Mudae a la casella de dalt de tot, que es veu a totes les pestanyes (o prem Ctrl+V on vulguis, o arrossega-hi un text). Endevina què és cada missatge i el desa sol. Per ordre:
    - **El teu harem**: escriu `$mma+s` a Discord, copia el missatge que t'arriba per privat i enganxa'l.
    - **La teva wishlist**: `$wl`.
    - **Cada sèrie que col·lecciones**: `$imaso <sèrie>` (per exemple, `$imaso Harry Potter`). Una sèrie nova t'espera: comprova'n el nom a «Posar al dia» i clica **Desar i actualitzar**.
    - **Després, totes de cop**: a «Posar al dia», tria «Totes les teves sèries», copia l'ordre que surt (`$imaa+os Sèrie 1 $ Sèrie 2 $ …`) i enganxa tots els missatges que et torna Mudae.
-   - **El teu servidor i tu**: el requadre **Pendent!**, sota la casella, diu quines ordres falten (`$tu`, `$settings`, `$bonus`, `$k`…). Enganxa-les igual.
+   - **El teu servidor i tu**: el requadre **Pendent!**, sota la casella (també a totes les pestanyes), diu quines ordres falten (`$tu`, `$settings`, `$bonus`, `$k`…). Enganxa-les igual.
 
 A partir d'aquí, obre el tauler amb l'accés directe **Mudae** de l'escriptori.
 
@@ -61,6 +61,7 @@ Més detall, ús diari, configuració i problemes a la [guia](docs/guide.ca.md).
 | --- | --- |
 | `mudae.py` | tot el programa, amb la llibreria estàndard de Python i openpyxl. Llegeix `dades/`, escriu l'Excel i `dashboard.html`, i fa de servidor local. |
 | `i18n.py` | els textos en castellà i anglès (el català fa de clau). |
+| `web/` | el JavaScript i l'estil del tauler, un fitxer per pestanya. |
 | `oc.html` | l'ajudant del `$oc`, sense dependències. |
 | `oq.html` | l'ajudant del `$oq`, sense dependències. |
 | `lib/` | openpyxl i et_xmlfile, inclosos perquè funcioni sense `pip install`. |

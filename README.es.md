@@ -21,12 +21,12 @@ _Capturas del panel con datos de ejemplo._
 1. Instala [Python](https://www.python.org/downloads/) 3.12 o más nuevo. En la primera pantalla del instalador, marca «Add python.exe to PATH» (recomendado, aunque sin él también funciona).
 2. Haz clic en el botón verde **Code → Download ZIP** arriba de esta página. Antes de descomprimirlo: clic derecho al ZIP → **Propiedades** → marca **«Desbloquear»** → Aceptar (si no, Windows puede bloquear los `.bat`). Después descomprime la carpeta donde la quieras tener (por ejemplo, en Documentos). No la abras desde dentro del zip.
 3. Doble clic en **`Configura.bat`**. Elige el idioma (el 2 es el español), escribe tu nombre en Mudae (el que sale en «Pertenece a …» en tus personajes) y, si quieres, el del servidor. Crea el acceso directo **Mudae** en el escritorio y abre el panel.
-4. En el panel, pega lo que te envía Mudae en la casilla de arriba de la pestaña **Hoy**. Adivina qué es cada mensaje y lo guarda solo. Por orden:
+4. En el panel, pega lo que te envía Mudae en la casilla de arriba del todo, que se ve en todas las pestañas (o pulsa Ctrl+V donde quieras, o arrastra un texto). Adivina qué es cada mensaje y lo guarda solo. Por orden:
    - **Tu harem**: escribe `$mma+s` en Discord, copia el mensaje que te llega por privado y pégalo.
    - **Tu wishlist**: `$wl`.
    - **Cada serie que coleccionas**: `$imaso <serie>` (por ejemplo, `$imaso Harry Potter`). Una serie nueva te espera: comprueba su nombre en «Poner al día» y pulsa **Guardar y actualizar**.
    - **Después, todas de golpe**: en «Poner al día», elige «Todas tus series», copia el comando que sale (`$imaa+os Serie 1 $ Serie 2 $ …`) y pega todos los mensajes que te devuelve Mudae.
-   - **Tu servidor y tú**: el recuadro **¡Pendiente!**, debajo de la casilla, dice qué comandos faltan (`$tu`, `$settings`, `$bonus`, `$k`…). Pégalos igual.
+   - **Tu servidor y tú**: el recuadro **¡Pendiente!**, debajo de la casilla (también en todas las pestañas), dice qué comandos faltan (`$tu`, `$settings`, `$bonus`, `$k`…). Pégalos igual.
 
 A partir de aquí, abre el panel con el acceso directo **Mudae** del escritorio.
 
@@ -61,6 +61,7 @@ Más detalle, uso diario, configuración y problemas en la [guía](docs/guide.es
 | --- | --- |
 | `mudae.py` | todo el programa, con la librería estándar de Python y openpyxl. Lee `dades/`, escribe el Excel y `dashboard.html`, y hace de servidor local. |
 | `i18n.py` | los textos en español e inglés (el catalán hace de clave). |
+| `web/` | el JavaScript y el estilo del panel, un archivo por pestaña. |
 | `oc.html` | el ayudante del `$oc`, sin dependencias. |
 | `oq.html` | el ayudante del `$oq`, sin dependencias. |
 | `lib/` | openpyxl y et_xmlfile, incluidos para que funcione sin `pip install`. |

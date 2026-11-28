@@ -15,12 +15,13 @@ def keys():
     """Textos que el programa pot mostrar: crides t()/T_() a Python, T() a JavaScript, i les taules de textos."""
     import mudae
     src = (ROOT / "mudae.py").read_text(encoding="utf-8")
+    js = "\n".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / "web").glob("*.js")))  # el JavaScript viu a web/
     found = set()
     for node in ast.walk(ast.parse(src)):
         if isinstance(node, ast.Call) and getattr(node.func, "id", None) in ("t", "T_") and node.args \
                 and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
             found.add(node.args[0].value)
-    for m in re.finditer(r"""\bT\((['"])((?:\\.|(?!\1).)*)\1""", src):  # T('…') i T("…") dins del JavaScript
+    for m in re.finditer(r"""\bT\((['"])((?:\\.|(?!\1).)*)\1""", src + "\n" + js):  # T('…') i T("…") dins del JavaScript
         found.add(m.group(2).replace("\\'", "'").replace('\\"', '"'))
     found |= {"Omple {n} lloc", "Omple {n} llocs"}  # T(free === 1 ? … : …)
     for g, que, ordre, com, _ in mudae.RUTINA:

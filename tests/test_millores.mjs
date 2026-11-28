@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const sample = name => readFileSync(new URL(`./mostres/${name}.txt`, import.meta.url), 'utf8');  // missatges de Mudae tal com surten
 
-const py = readFileSync(new URL('../mudae.py', import.meta.url), 'utf8');
-const js = py.match(/JS_MILL = r"""([\s\S]*?)"""/)[1];
+const js = readFileSync(new URL('../web/mill.js', import.meta.url), 'utf8');  // el JavaScript de la pestanya, tal com va al tauler
 const BADGES = ['Bronze', 'Silver', 'Gold', 'Sapphire', 'Ruby', 'Emerald', 'Diamond'].map(n => [n, 0]);
 const num = js.match(/const num = [^\n]*/)[0];
 const costs = js.match(/const PCOST[^\n]*\n[^\n]*\n[^\n]*/)[0], lvl = js.match(/const LVL[^\n]*\n[^\n]*/)[0];
@@ -35,7 +34,7 @@ assert.deepEqual(readMudae(kt, null), { ktCost: 40000, k: 615 });  // sense el p
 const ktFull = sample('ktFull');
 assert.deepEqual(readMudae(ktFull, 7000), { ktCost: 90000, tv: 5000, t: 1, f: [2, 7, 8, 10, 11], nf: 17, k: 29511 });  // el preu per pis del $kt mana
 // el $kt sencer a la casella d'Avui no és un $tu (parla de «+1 roll por hora» i del $dk: abans marcava les tirades i el $dk)
-const paste = py.match(/JS_PASTE = r"""([\s\S]*?)"""/)[1];
+const paste = readFileSync(new URL('../web/paste.js', import.meta.url), 'utf8');
 const notTu = new Function('text', paste.match(/const bonusLike = [^\n]*/)[0] + '\nreturn bonusLike;');
 assert.equal(notTu(ktFull), true);
 assert.equal(notTu('Tienes 0 rolls.\nPuedes reclamar ahora.'), false);
@@ -186,7 +185,7 @@ assert.equal(towerGuess({ f: [], ktCost: 40000 }), null);  // sense pisos marcat
 assert.equal(towerGuess({ f: [8], ktCost: 300000 }), null);  // fora de 5.000-50.000: els pisos marcats no quadren
 assert.equal(towerGuess({ f: [1, 2], ktCost: 40000 }), null);  // 40.000 / 3 no és exacte: el $kt és d'abans dels pisos marcats
 // «Posar al dia» endevina què has enganxat
-const upd = py.match(/JS_UPD = r"""([\s\S]*?)"""/)[1];
+const upd = readFileSync(new URL('../web/upd.js', import.meta.url), 'utf8');
 const detect = new Function(upd.match(/function detect[\s\S]*?\n}\n/)[0] + 'return detect;')();
 assert.deepEqual(detect("jo's Wishlist - 2/15\nSnape\n"), { kind: 'wishlist' });
 assert.deepEqual(detect('Castle + Pingu   3/7\n(bundle)\nKate Beckett  💞 => jo - Castle\nKevin Ryan - Castle\nPingu - Pingu\n'), { kind: 'totes' });
@@ -195,7 +194,7 @@ assert.deepEqual(detect('1. Harry Potter 2/4\n\nHP\n\nDobby  💞 => pep\nWinky\
 assert.deepEqual(detect('Hola'), {});
 
 // Pokédex: el $pd sumrare de Vlarac (31/10/2026), quants en té de cada raresa en un sol missatge
-const pdJs = py.match(/JS_PD = r"""([\s\S]*?)"""/)[1];
+const pdJs = readFileSync(new URL('../web/pd.js', import.meta.url), 'utf8');
 const pdSumrare = new Function([pdJs.match(/const pdNum[^\n]*/)[0], pdJs.match(/function pdSumrare[\s\S]*?\n}\n/)[0]].join('\n') + 'return pdSumrare;')();
 assert.deepEqual(pdSumrare('vlarac\n\n5 (1/90)\n\n4 (1/165)\n\n3 (8/337)\n\n2 (15/225)\n\n1 (75/177)\n100 / 1.025'),
   { rare: { 1: [75, 177], 2: [15, 225], 3: [8, 337], 4: [1, 165], 5: [1, 90] }, have: 100, total: 1025 });

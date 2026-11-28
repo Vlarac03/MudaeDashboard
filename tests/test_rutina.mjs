@@ -3,11 +3,10 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const sample = name => readFileSync(new URL(`./mostres/${name}.txt`, import.meta.url), 'utf8');  // missatges de Mudae tal com surten
 
-const py = readFileSync(new URL('../mudae.py', import.meta.url), 'utf8');
-const js = py.match(/JS_TODAY = """([\s\S]*?)"""/)[1];
+const js = readFileSync(new URL('../web/today.js', import.meta.url), 'utf8');  // el JavaScript d'Avui, tal com va al tauler
 // Les hores del servidor no se suposen: surten del $tu (minut de les tirades, pròxim reclam) i del $settings (cada quant hi ha reclam)
-const fn = name => js.match(new RegExp(`function ${name}[\\s\\S]*?\\n}\\n`))[0].replaceAll('\\\\', '\\');
-const consts = js.match(/const MIN = [^\n]*/)[0] + '\n' + js.match(/const lastClaim = [^\n]*/)[0] + '\n' + js.match(/const tuMins = [^\n]*/)[0].replaceAll('\\\\', '\\');
+const fn = name => js.match(new RegExp(`function ${name}[\\s\\S]*?\\n}\\n`))[0];
+const consts = js.match(/const MIN = [^\n]*/)[0] + '\n' + js.match(/const lastClaim = [^\n]*/)[0] + '\n' + js.match(/const tuMins = [^\n]*/)[0];
 const T = new Function('RS', 'window', [consts, ...['nextRoll', 'nextClaim', 'until', 'readResets', 'learnResets', 'readSettings'].map(fn)].join('\n')
   + 'return { nextRoll, nextClaim, lastClaim, until, readResets, learnResets, readSettings };');
 const at = (d, h, m, s = 0) => +new Date(2026, 9, d, h, m, s);  // hora local, 29/10/2026
@@ -79,7 +78,7 @@ assert.deepEqual([5, Infinity, 1, Infinity, 3].map(back => ({ back })).sort(byBa
 const OLD = new Function(js.match(/const OLD = [^\n]*/)[0] + 'return OLD;')();
 assert.equal(OLD.r5, 'rolls'); assert.equal(OLD.r8, 'claim'); assert.equal(OLD.r17, 'p');
 // «Totes les teves sèries» per grups: Mudae contesta 1.000 personatges com a molt (amic de Vlarac, 02/11/2026)
-const upd = py.match(/JS_UPD = r"""([\s\S]*?)"""/)[1];
+const upd = readFileSync(new URL('../web/upd.js', import.meta.url), 'utf8');
 const groupsOf = (ALL, SIZES, nw, SOURCES = {}) => new Function('ALL', 'SIZES', 'newSeries', 'SOURCES', upd.match(/function groups[\s\S]*?\n}\n/)[0] + 'return groups();')(ALL, SIZES, () => nw, SOURCES);
 // les especials, per la sèrie d'on surten (Vlarac, 07/11/2026): sense mida, al davant com les noves; amb mida, amb les teves
 assert.deepEqual(groupsOf(['Castle'], { Castle: 12 }, [], { "Howl's Moving Castle": [0, 'Studio Ghibli'], Ponyo: [30, 'Studio Ghibli'] }),
@@ -94,7 +93,7 @@ assert.deepEqual(gs.flat().sort(), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'Nova']);
 for (const g of gs.slice(1)) assert.ok(g.length <= 8 && (g.length === 1 || g.reduce((t, s) => t + big[s], 0) <= 1000), g.join());
 assert.ok(!gs.some(g => g.includes('A') && g.includes('B')));  // les grans, en grups diferents
 // el $bonus d'un amic de Vlarac (02/11/2026) porta «claims = 30» i el $rt: no s'ha de prendre per un $tu
-const paste = py.match(/JS_PASTE = r"""([\s\S]*?)"""/)[1];
+const paste = readFileSync(new URL('../web/paste.js', import.meta.url), 'utf8');
 const bonusLike = new Function('text', paste.match(/const bonusLike = [^\n]*/)[0] + '\nreturn bonusLike;');
 const bonusAmic = sample('bonusAmic');
 assert.ok('claim' in readTu(bonusAmic) && 'rt' in readTu(bonusAmic));  // sense el control, semblava un $tu
