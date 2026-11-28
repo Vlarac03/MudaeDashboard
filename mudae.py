@@ -956,6 +956,9 @@ def write_dashboard(d, hist):
  <section class="gpaste glass" id="gpaste" aria-label="{T_("Enganxa un missatge de Mudae")}">
  <div class="paste"><textarea id="tuText" rows="1" spellcheck="false" aria-label="{T_("Enganxa un missatge de Mudae")}" placeholder="{T_("Enganxa aquí la resposta de Mudae a qualsevol ordre (o Ctrl+V a qualsevol lloc, o arrossega-hi un text)")}"></textarea>
   <span id="tuMsg" role="status"></span>
+ <div class="ask pend" id="pasteAsk" role="group" aria-label="{T_("Desar i actualitzar")}" hidden><span id="askText"></span>
+  <input type="text" id="askName" spellcheck="false" autocomplete="off" aria-label="{T_("Nom de la sèrie")}" hidden>
+  <button class="primary" id="askOk" type="button">{T_("Desar i actualitzar")}</button><button class="tab" id="askNo" type="button">{T_("Cancel·lar")}</button></div>
   <details class="paste-more" id="pasteCmds" data-fold="pastecmds" data-open><summary class="muted">{T_("Copia l'ordre:")}</summary>
    <div class="paste-cmds">{paste_cmds}</div></details></div>
  <details class="pend" id="pend" data-fold="pend" data-open hidden><summary><b>{T_("Pendent!")}</b> <span class="muted" id="pendN"></span></summary>
@@ -1827,6 +1830,26 @@ def changed_files(files):
     return [p for p, data in files.items() if not (DIR / p).is_file() or norm((DIR / p).read_bytes()) != norm(data)]
 
 
+def git_pull(carpeta):
+    """git pull --ff-only (sense barrejar res). Si el bloquegen fitxers que només tenen diferències de salts de línia (CRLF de Windows),
+    els torna a deixar com al repositori i ho prova un cop més; si hi ha canvis de debò, diu quins fitxers són. True si ha baixat codi nou."""
+    import subprocess
+    git = lambda *a: subprocess.run(["git", "-C", str(carpeta), *a], capture_output=True, text=True, encoding="utf-8")
+    abans = git("rev-parse", "HEAD").stdout
+    p = git("pull", "--ff-only")
+    if p.returncode:
+        tocats = [l[3:].strip().strip('"') for l in git("status", "--porcelain", "--untracked-files=no").stdout.splitlines() if l.strip()]
+        reals = [f for f in tocats if git("diff", "--ignore-cr-at-eol", "--quiet", "--", f).returncode]
+        if tocats and not reals:
+            git("checkout", "--", *tocats)  # només format: no es perd res de teu
+            p = git("pull", "--ff-only")
+        if p.returncode:
+            if reals:
+                raise ValueError(t("No he pogut fer git pull: tens canvis teus a {files}. Desa'ls o descarta'ls i torna-ho a provar.", files=", ".join(reals)))
+            raise ValueError(t("No he pogut fer git pull (canvis teus sense desar?): fes-lo a mà."))
+    return git("rev-parse", "HEAD").stdout != abans
+
+
 def do_action(action, body):
     """El que fan els botons del tauler. S'executa en un procés nou, sempre amb la versió actual del codi."""
     if action == "rebut":
@@ -1852,15 +1875,11 @@ def do_action(action, body):
     elif action == "novetats":  # «Actualitzar el tauler»: quants fitxers han canviat a GitHub ("" si cap); el tauler es refà igualment
         if (DIR / ".git").exists():  # una còpia de git (la de Vlarac): git pull sense barrejar res (--ff-only), i si ha baixat codi, el tauler es refà amb el nou
             import subprocess
-            git = lambda *a: subprocess.run(["git", "-C", str(DIR), *a], capture_output=True, text=True, encoding="utf-8")
             try:
-                abans = git("rev-parse", "HEAD").stdout
-                p = git("pull", "--ff-only")
+                nou = git_pull(DIR)
             except OSError:
                 return ""  # shortcut: sense git instal·lat, com si no n'hi hagués
-            if p.returncode:
-                raise ValueError(t("No he pogut fer git pull (canvis teus sense desar?): fes-lo a mà."))
-            if git("rev-parse", "HEAD").stdout != abans:
+            if nou:
                 raise SystemExit(subprocess.run([sys.executable, str(DIR / "mudae.py")]).returncode)
             return ""
         try:

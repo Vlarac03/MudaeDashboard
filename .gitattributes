@@ -1,5 +1,8 @@
-* text=auto
-# cmd llegeix malament els .bat sense CRLF
+# Salts de línia: sempre LF al repositori i a la carpeta (així Windows no marca fitxers com a «modificats» i el botó d'actualitzar no es bloqueja).
+# Els .bat sí que volen CRLF (cmd els llegeix malament sense).
+* text=auto eol=lf
 *.bat text eol=crlf
 *.png binary
 *.ico binary
+*.xlsx binary
+*.zip binary
