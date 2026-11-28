@@ -48,18 +48,42 @@ function pasteOne(text, area = tuText, msg = tuMsg) {  // area i msg: la casella
     return;
   }
   txt.value = text;
-  if (autoKind(true)) {  // el harem, la wishlist o sèries: van a «Posar al dia», que ho desa sol si és segur (una sèrie nova, no)
-    area.value = ''; msg.innerHTML = '';
-    go('eines'); document.getElementById('upd').scrollIntoView({ block: 'start' });
-    if (!autoSave()) updMsg.innerHTML += ' ' + esc(serieSel.value === '__new__' && kindSel.value === 'serie'
-      ? T('És una sèrie nova: comprova el nom i clica «Desar i actualitzar».') : T('Comprova la sèrie i clica «Desar i actualitzar».'));
+  if (autoKind(true)) {  // el harem, la wishlist o sèries: es desa sol si és segur; si no, ho confirmes aquí mateix, sense canviar de pestanya
+    area.value = '';
+    const r = autoSave();
+    if (r === 'saving') {
+      msg.innerHTML = '<span class="tag">' + esc(T('Desant…')) + '</span> <span class="muted">' + esc(kindSel.selectedOptions[0].textContent) + '</span>';
+      Promise.resolve(updSaving).then(() => { if (updMsg.querySelector('.bad')) msg.innerHTML = updMsg.innerHTML; });  // si falla, l'error és aquí; si va bé, la pàgina es recarrega
+    } else askShow(r === 'check', msg);
     return;
   }
   txt.value = prev; syncUpd();
   msg.innerHTML = '<span class="tag bad">' + esc(T('No ho entenc')) + '</span> ' + esc(T('Enganxa el missatge sencer de Mudae.'));
 }
 // Què ha entès i què falta, sempre a la vista: després de cada enganxada que ha anat bé, les ordres que encara falten
+// Confirmació sota la casella: una sèrie nova (el nom es pot corregir) o un harem que sembla incomplet. Desar fa el mateix que «Desar i actualitzar».
+const ask = document.getElementById('pasteAsk'), askText = document.getElementById('askText'), askName = document.getElementById('askName');
+function askHide() { ask.hidden = true; }
+function askShow(check, msg) {
+  const kind = kindSel.selectedOptions[0].textContent, isNew = kindSel.value === 'serie' && serieSel.value === '__new__';
+  msg.innerHTML = '<span class="tag">' + esc(T('Detectat: {k}', { k: kind })) + '</span>';
+  askName.hidden = !isNew; askName.value = isNew ? newIn.value : '';
+  askText.innerHTML = check ? updMsg.innerHTML.replace(/<span class="tag">.*?<\/span>\s*/, '')
+    : esc(isNew ? T('És una sèrie nova: comprova el nom i clica «Desar i actualitzar».') : T('Comprova la sèrie i clica «Desar i actualitzar».'))
+      + (updBtn.disabled && !isNew ? ' ' + goTo('eines', T('Posar al dia')) : '');
+  document.getElementById('askOk').disabled = updBtn.disabled && !isNew;
+  ask.hidden = false;
+}
+document.getElementById('askNo').onclick = () => { askHide(); txt.value = ''; syncUpd(); tuMsg.innerHTML = ''; updMsg.innerHTML = ''; };
+document.getElementById('askOk').onclick = async () => {
+  if (!askName.hidden) { newIn.value = askName.value; serieSel.value = '__new__'; syncUpd(); }
+  askHide(); tuMsg.innerHTML = '<span class="tag">' + esc(T('Desant…')) + '</span>';
+  await updBtn.onclick();  // si va bé, la pàgina es recarrega; si no, l'error surt aquí
+  if (updMsg.querySelector('.bad')) tuMsg.innerHTML = updMsg.innerHTML;
+};
+askName.addEventListener('keydown', ev => { if (ev.key === 'Enter') document.getElementById('askOk').click(); });
 function pasteAll(text, area = tuText, msg = tuMsg) {
+  askHide();
   pasteOne(text, area, msg);
   if (!msg.querySelector('.tag.good')) return;
   pendDraw();

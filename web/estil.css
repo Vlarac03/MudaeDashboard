@@ -143,6 +143,14 @@ details.panel { display:block; }
 .pend.avisos .alerts { margin-top:8px; max-height:260px; }
 .gpaste { display:grid; gap:10px; padding:12px 16px; }
 .gpaste .pend { margin:0; }
+.gpaste .ask { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.gpaste .ask input { flex:1; min-width:200px; padding:8px 12px; }
+@media (max-width:700px) {
+  .gpaste { padding:8px 10px; gap:8px; }
+  .gpaste .pend ul { grid-template-columns:1fr; }
+  .gpaste .paste textarea { height:58px; min-height:58px; }
+  .paste-cmds { min-height:0; padding:6px 8px; }
+}
 .gpaste .paste textarea { flex:1 1 100%; }
 .gpaste #tuMsg { flex-basis:100%; }
 .gpaste .pend ul { grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:4px 16px; }

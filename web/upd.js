@@ -86,7 +86,8 @@ function autoKind(newIfMissing) {
 }
 // En enganxar, es desa sol si és segur (Vlarac, 01/11/2026): el harem, la wishlist, totes les sèries o una sèrie que ja tens.
 // Una sèrie nova o una col·lecció especial (hi enganxes el $imaso d'una altra sèrie) les tries tu i cliques «Desar i actualitzar».
-function autoSave() {
+let updSaving = null;  // la promesa del darrer desat automàtic: la casella de dalt de tot hi mira si ha fallat
+function autoSave() {  // false: no es desa sol · 'check': cal que ho confirmis · 'saving': ja s'està desant
   const d = detect(txt.value);
   if (updBtn.disabled || !d.kind) return false;
   if (d.kind === 'serie' && (serieSel.value === '__new__' || !d.serie || serieName().toLowerCase() !== d.serie.toLowerCase())) return false;
@@ -94,9 +95,9 @@ function autoSave() {
   const n = txt.value.split(/\r?\n/).filter(l => / - /.test(l)).length;
   if (d.kind === 'harem' && HAREM_N >= 20 && n < HAREM_N / 2) {
     updMsg.innerHTML += ' <span class="tag bad">' + esc(T('Comprova-ho')) + '</span> ' + esc(T('Hi ha {n} personatges i el teu harem en té {h}. Si és el harem sencer ($mma+s, sense sèrie), clica «Desar i actualitzar».', { n, h: HAREM_N }));
-    return true;  // ja diu què cal fer: que no s'hi afegeixi l'altre missatge
+    return 'check';  // ja diu què cal fer: que no s'hi afegeixi l'altre missatge
   }
-  updBtn.click(); return true;
+  updSaving = updBtn.onclick(); return 'saving';
 }
 txt.addEventListener('paste', () => setTimeout(() => {
   if (kindSel.value.startsWith('genere-')) { syncUpd(); if (!updBtn.disabled) updBtn.click(); return; }  // el gènere no es veu al text: el tries tu
@@ -124,6 +125,10 @@ try {  // el que no s'ha pogut posar al dia la vegada anterior (es desa abans de
     + (w ? ' <span class="tag bad">' + esc(T('Atenció')) + '</span> ' + esc(w) : '')
     + (ad ? ' ' + esc(T('Sèrie nova: desbloqueja-la perquè et surti a les tirades:')) + ' <button class="cmd" data-copy="' + esc(ad) + '">' + esc(ad) + '</button>' : '');
 } catch (e) {}
+try {  // «Desat», també a la casella de dalt de tot (que es veu a la pestanya on ets)
+  const k = sessionStorage.getItem('mudae-desat'); sessionStorage.removeItem('mudae-desat');
+  if (k) document.getElementById('tuMsg').innerHTML = '<span class="tag good">' + esc(T('Desat')) + '</span> <span class="muted">' + esc(k) + '</span>' + (updMsg.innerHTML ? ' ' + updMsg.innerHTML : '');
+} catch (e) {}
 updBtn.onclick = async () => {
   updBtn.disabled = true; updMsg.textContent = T('Desant…');
   try {
@@ -131,6 +136,7 @@ updBtn.onclick = async () => {
     const j = await postJSON('/dades', { kind: kindSel.value, serie: serieName(), text: txt.value, noves: kindSel.value === 'totes' ? noves : [] });
     if (j.ok) {
       try { const nx = { 'genere-h': 'genere-w', 'genere-w': 'genere-x' }[kindSel.value]; if (nx) localStorage.setItem('mudae-updKind', nx); } catch (e) {}
+      try { sessionStorage.setItem('mudae-desat', kindSel.selectedOptions[0].textContent); } catch (e) {}
       try { if (j.warn) sessionStorage.setItem('mudae-avis', j.warn); if (noves.length) sessionStorage.setItem('mudae-abans', JSON.stringify(ALL)); } catch (e) {}
       location.reload();
     }

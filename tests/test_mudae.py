@@ -382,6 +382,50 @@ class Seguretat(unittest.TestCase):
         self.assertEqual(files["Actualitza.bat"], b"@echo off\r\necho hola\r\n")  # cmd vol CRLF
 
 
+class GitPull(Base):
+    """El botó «Actualitzar el tauler» a una còpia de git: no es bloqueja per salts de línia, i diu quin fitxer és teu si és un canvi de debò."""
+
+    def setUp(self):
+        super().setUp()
+        import subprocess
+        if not shutil.which("git"):
+            self.skipTest("sense git")
+        self.sh = lambda cwd, *a: subprocess.run(["git", "-C", str(cwd), "-c", "user.email=a@b.c", "-c", "user.name=t", "-c", "core.autocrlf=false", *a],
+                                                 capture_output=True, text=True, check=True)
+        self.origin, self.clone = self.tmp / "origin", self.tmp / "clone"
+        self.origin.mkdir()
+        self.sh(self.origin, "init", "-q", "-b", "main")
+        (self.origin / "a.txt").write_bytes(b"u\ndos\n")
+        (self.origin / "b.txt").write_bytes(b"b\n")
+        self.sh(self.origin, "add", "."); self.sh(self.origin, "commit", "-qm", "1")
+        self.sh(self.tmp, "clone", "-q", str(self.origin), str(self.clone))
+
+    def nou(self):  # algú puja un canvi a a.txt i b.txt
+        (self.origin / "a.txt").write_bytes(b"u\ndos\ntres\n")
+        (self.origin / "b.txt").write_bytes(b"b2\n")
+        self.sh(self.origin, "commit", "-qam", "2")
+
+    def test_net_baixa_el_codi_nou(self):
+        self.nou()
+        self.assertTrue(mudae.git_pull(self.clone))
+        self.assertEqual((self.clone / "a.txt").read_bytes(), b"u\ndos\ntres\n")
+        self.assertFalse(mudae.git_pull(self.clone))  # ja al dia
+
+    def test_nomes_salts_de_linia_no_bloqueja(self):
+        self.nou()
+        (self.clone / "a.txt").write_bytes(b"u\r\ndos\r\n")  # el mateix text amb CRLF, i git ho veu com a modificat
+        self.assertTrue(mudae.git_pull(self.clone))
+        self.assertEqual((self.clone / "a.txt").read_bytes(), b"u\ndos\ntres\n")
+
+    def test_un_canvi_teu_de_debo_diu_quin_fitxer(self):
+        self.nou()
+        (self.clone / "a.txt").write_bytes(b"u\nMEU\n")
+        with self.assertRaises(ValueError) as r:
+            mudae.git_pull(self.clone)
+        self.assertIn("a.txt", str(r.exception))
+        self.assertEqual((self.clone / "a.txt").read_bytes(), b"u\nMEU\n")  # no s'ha tocat res del que és teu
+
+
 class Excel(Base):
     def test_excel_malmes_es_guarda_com_a_bak_i_es_continua(self):
         old = (mudae.XLSX, mudae.DASH, mudae.HIST)

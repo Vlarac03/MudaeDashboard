@@ -109,6 +109,60 @@ const sample = n => fs.readFileSync(path.join(mostres, n + '.txt'), 'utf8');
   assert.match(await page.textContent('#bkMsg'), /./);
   assert.equal((await millores()).nf, 10);
 
+  // 6. una sola casella, a totes les pestanyes: també el «Pendent!»; Ctrl+V a qualsevol lloc i arrossegar; diu què falta
+  await page.evaluate(() => localStorage.clear()); await open();
+  for (const tab of await page.$$eval('.nav [data-go]', bs => bs.map(b => b.dataset.go))) {
+    await page.click(`.nav [data-go="${tab}"]`);
+    assert.ok(await page.isVisible('#tuText'), `${tab}: la casella no es veu`);
+    assert.ok(await page.isVisible('#pend'), `${tab}: el Pendent! no es veu`);
+  }
+  assert.equal(await page.$('#millText'), null, 'Millores ja no té casella pròpia');
+  assert.equal(await page.$('#pdText'), null, 'la Pokédex ja no té casella pròpia');
+  await page.click('.nav [data-go="mill"]');
+  const globalPaste = text => page.evaluate(t => { const dt = new DataTransfer(); dt.setData('text/plain', t);
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
+  await globalPaste(sample('kt10pisos')); await page.waitForTimeout(150);
+  assert.equal((await millores()).nf, 10, 'Ctrl+V fora de caselles llegeix el $kt');
+  assert.match(await page.textContent('#tuMsg'), /(Falta|Missing|Falta:).*\$tu/, 'després d\'enganxar diu què falta: ' + await page.textContent('#tuMsg'));
+  assert.match(await page.textContent('#pendN'), /\d/);
+  await page.evaluate(() => localStorage.clear()); await open(); await page.click('.nav [data-go="mill"]');
+  await page.evaluate(t => { const dt = new DataTransfer(); dt.setData('text/plain', t);
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, sample('kt10pisos'));
+  await page.waitForTimeout(150);
+  assert.equal((await millores()).nf, 10, 'arrossegar un text el llegeix igual');
+  // enganxar dins una altra casella de text no ho agafa la casella de dalt
+  await page.click('.nav [data-go="eines"]'); const before = await page.textContent('#tuMsg');
+  const grabbed = await page.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'hola'); const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+    document.getElementById('updText').dispatchEvent(ev); return ev.defaultPrevented; });
+  assert.equal(grabbed, false); assert.equal(await page.textContent('#tuMsg'), before);
+
+  // 7. una sèrie nova no ens porta a «Posar al dia»: es confirma sota la casella (amb el nom corregible) i es desa de debò
+  const CASTLE = 'Castle 1/2\n1. Kevin Ryan - Castle\n2. Richard Castle - Castle';
+  await page.evaluate(() => localStorage.clear()); await open(); await page.click('.nav [data-go="coll"]');
+  await paste(CASTLE);
+  assert.ok(await page.isVisible('#pasteAsk'), 'surt la confirmació');
+  assert.equal(await page.getAttribute('.nav [data-go="coll"]', 'aria-selected'), 'true', 'no ha canviat de pestanya');
+  assert.equal(await page.inputValue('#askName'), 'Castle');
+  await page.click('#askNo');
+  assert.ok(!(await page.isVisible('#pasteAsk'))); assert.equal(await page.inputValue('#updText'), '', 'cancel·lar buida el que s\'havia enganxat');
+  await paste(CASTLE);
+  await page.fill('#askName', 'Castle Rock');
+  await page.evaluate(() => { window.fetch = (u, o) => { sessionStorage.setItem('prova-fetch', u + ' ' + o.body); return Promise.resolve({ json: () => ({ ok: true }) }); }; });
+  await Promise.all([page.waitForNavigation(), page.click('#askOk')]);
+  const sent = await page.evaluate(() => sessionStorage.getItem('prova-fetch'));
+  assert.match(sent, /^\/dades|dades /); assert.match(sent, /"serie":"Castle Rock"/); assert.match(sent, /"kind":"serie"/);
+  assert.match(await page.textContent('#tuMsg'), /./, 'després de desar, la casella de dalt ho diu a la pestanya on ets');
+  assert.equal(await page.getAttribute('.nav [data-go="coll"]', 'aria-selected'), 'true');
+
+  // 8. pantalles petites: la fila d'ordres i el Pendent! comencen plegats, sense desar-ho com si ho haguessis triat tu; a l'escriptori, oberts
+  const mobil = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  await mobil.goto('file://' + dash); await mobil.evaluate(() => localStorage.clear()); await mobil.reload(); await mobil.waitForTimeout(100);
+  assert.equal(await mobil.evaluate(() => [document.getElementById('pasteCmds').open, document.getElementById('pend').open]).then(String), 'false,false');
+  assert.equal(await mobil.evaluate(() => localStorage.getItem('mudae-fold-pend')), null);
+  assert.equal(await mobil.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'sense scroll horitzontal');
+  await page.evaluate(() => localStorage.clear()); await open();
+  assert.equal(await page.evaluate(() => [document.getElementById('pasteCmds').open, document.getElementById('pend').open]).then(String), 'true,true');
+
   assert.deepEqual(errors, [], 'errors de JavaScript');
   await browser.close();
   console.log('navegador: totes les proves passen');
