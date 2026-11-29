@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const sample = name => readFileSync(new URL(`./mostres/${name}.txt`, import.meta.url), 'utf8');  // missatges de Mudae tal com surten
 
-const js = readFileSync(new URL('../web/today.js', import.meta.url), 'utf8');  // el JavaScript d'Avui, tal com va al tauler
+const js = readFileSync(new URL('../web/today.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');  // el JavaScript d'Avui, tal com va al tauler
 // Les hores del servidor no se suposen: surten del $tu (minut de les tirades, pròxim reclam) i del $settings (cada quant hi ha reclam)
 const fn = name => js.match(new RegExp(`function ${name}[\\s\\S]*?\\n}\\n`))[0];
 const consts = js.match(/const MIN = [^\n]*/)[0] + '\n' + js.match(/const lastClaim = [^\n]*/)[0] + '\n' + js.match(/const tuMins = [^\n]*/)[0];

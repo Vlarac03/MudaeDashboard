@@ -24,7 +24,7 @@ _Screenshots of the dashboard with sample data._
 4. In the dashboard, paste what Mudae sends you into the box at the top, always visible on every tab (or press Ctrl+V anywhere, or drag a text in). It works out what each message is and saves it by itself. In this order:
    - **Your harem**: type `$mma+s` in Discord, copy the message Mudae sends you by DM and paste it.
    - **Your wishlist**: `$wl`.
-   - **Each series you collect**: `$imaso <series>` (for example `$imaso Harry Potter`). A new series waits for you: check its name in «Update» and click **Save and update**.
+   - **Each series you collect**: `$imaso <series>` (for example `$imaso Harry Potter`). A new series is confirmed right under the top paste box (you can fix its name and click **Save and update**), without going to «Update».
    - **Then, all at once**: in «Update», choose «All your series», copy the command it shows (`$imaa+os Series 1 $ Series 2 $ …`) and paste every message Mudae sends back.
    - **Your server and you**: the **To do!** box under the paste box (also visible on every tab) lists the commands still missing (`$tu`, `$settings`, `$bonus`, `$k`…). Paste them the same way.
 
@@ -72,8 +72,10 @@ Tests:
 ```bash
 python -m unittest discover tests
 node tests/test_oc.mjs
+node tests/test_oq.mjs
 node tests/test_rutina.mjs
 node tests/test_millores.mjs
+node tests/test_navegador.cjs  # uses Playwright if installed
 ```
 
 Missing translations: `python tools/textos.py`. Clean zip to share (no personal data): `python tools/fer_zip.py`.

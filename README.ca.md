@@ -24,7 +24,7 @@ _Captures del tauler amb dades d'exemple._
 4. Al tauler, enganxa el que t'envia Mudae a la casella de dalt de tot, que es veu a totes les pestanyes (o prem Ctrl+V on vulguis, o arrossega-hi un text). Endevina què és cada missatge i el desa sol. Per ordre:
    - **El teu harem**: escriu `$mma+s` a Discord, copia el missatge que t'arriba per privat i enganxa'l.
    - **La teva wishlist**: `$wl`.
-   - **Cada sèrie que col·lecciones**: `$imaso <sèrie>` (per exemple, `$imaso Harry Potter`). Una sèrie nova t'espera: comprova'n el nom a «Posar al dia» i clica **Desar i actualitzar**.
+   - **Cada sèrie que col·lecciones**: `$imaso <sèrie>` (per exemple, `$imaso Harry Potter`). Una sèrie nova es confirma allà mateix, sota la casella d'enganxar de dalt de tot (en pots corregir el nom i clicar **Desar i actualitzar**), sense haver d'anar a «Posar al dia».
    - **Després, totes de cop**: a «Posar al dia», tria «Totes les teves sèries», copia l'ordre que surt (`$imaa+os Sèrie 1 $ Sèrie 2 $ …`) i enganxa tots els missatges que et torna Mudae.
    - **El teu servidor i tu**: el requadre **Pendent!**, sota la casella (també a totes les pestanyes), diu quines ordres falten (`$tu`, `$settings`, `$bonus`, `$k`…). Enganxa-les igual.
 
@@ -72,8 +72,10 @@ Proves:
 ```bash
 python -m unittest discover tests
 node tests/test_oc.mjs
+node tests/test_oq.mjs
 node tests/test_rutina.mjs
 node tests/test_millores.mjs
+node tests/test_navegador.cjs  # fa servir Playwright si és instal·lat
 ```
 
 Textos sense traduir: `python tools/textos.py`. Un `.zip` net per passar-lo a algú (sense cap dada personal): `python tools/fer_zip.py`.

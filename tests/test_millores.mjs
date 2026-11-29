@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const sample = name => readFileSync(new URL(`./mostres/${name}.txt`, import.meta.url), 'utf8');  // missatges de Mudae tal com surten
 
-const js = readFileSync(new URL('../web/mill.js', import.meta.url), 'utf8');  // el JavaScript de la pestanya, tal com va al tauler
+const js = readFileSync(new URL('../web/mill.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');  // el JavaScript de la pestanya, tal com va al tauler
 const BADGES = ['Bronze', 'Silver', 'Gold', 'Sapphire', 'Ruby', 'Emerald', 'Diamond'].map(n => [n, 0]);
 const num = js.match(/const num = [^\n]*/)[0];
 const costs = js.match(/const PCOST[^\n]*\n[^\n]*\n[^\n]*/)[0], lvl = js.match(/const LVL[^\n]*\n[^\n]*/)[0];
@@ -34,7 +34,7 @@ assert.deepEqual(readMudae(kt, null), { ktCost: 40000, k: 615 });  // sense el p
 const ktFull = sample('ktFull');
 assert.deepEqual(readMudae(ktFull, 7000), { ktCost: 90000, tv: 5000, t: 1, f: [2, 7, 8, 10, 11], nf: 17, k: 29511 });  // el preu per pis del $kt mana
 // el $kt sencer a la casella d'Avui no és un $tu (parla de «+1 roll por hora» i del $dk: abans marcava les tirades i el $dk)
-const paste = readFileSync(new URL('../web/paste.js', import.meta.url), 'utf8');
+const paste = readFileSync(new URL('../web/paste.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const notTu = new Function('text', paste.match(/const bonusLike = [^\n]*/)[0] + '\nreturn bonusLike;');
 assert.equal(notTu(ktFull), true);
 assert.equal(notTu('Tienes 0 rolls.\nPuedes reclamar ahora.'), false);

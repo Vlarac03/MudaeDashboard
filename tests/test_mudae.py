@@ -23,7 +23,7 @@ class Base(unittest.TestCase):
 
     def tearDown(self):
         mudae.DADES, mudae.ME, mudae.LANG = self.old
-        shutil.rmtree(self.tmp)
+        shutil.rmtree(self.tmp, onexc=lambda f, p, _: (os.chmod(p, 0o700), f(p)))
 
     def write(self, rel, text):
         (self.tmp / rel).write_text(text, encoding="utf-8")
@@ -344,6 +344,19 @@ class Seguretat(unittest.TestCase):
         self.assertEqual(status("/mudae.py"), 404)
         self.assertEqual(status("/"), 404)                        # sense llistat de la carpeta
         self.assertEqual(status("/ping", host=f"evil.example:{port}"), 403)  # DNS rebinding
+
+        def cors(method, origin):
+            req = urllib.request.Request(base + "/ping", method=method, headers={"Origin": origin})
+            try:
+                with urllib.request.urlopen(req, timeout=3) as r:
+                    return r.status, r.headers.get("Access-Control-Allow-Origin")
+            except urllib.error.HTTPError as err:
+                return err.code, err.headers.get("Access-Control-Allow-Origin")
+        self.assertEqual(cors("GET", "null"), (200, "null"))
+        self.assertEqual(cors("GET", base), (200, base))
+        self.assertEqual(cors("GET", "https://evil.example"), (200, None))
+        self.assertEqual(cors("OPTIONS", "https://evil.example"), (403, None))
+        self.assertEqual(cors("OPTIONS", "null"), (204, "null"))
         head = urllib.request.Request(base + "/mudae.py", method="HEAD")  # HEAD no es salta les restriccions del GET
         with self.assertRaises(urllib.error.HTTPError) as cm:
             urllib.request.urlopen(head, timeout=3)
@@ -399,6 +412,7 @@ class GitPull(Base):
         (self.origin / "b.txt").write_bytes(b"b\n")
         self.sh(self.origin, "add", "."); self.sh(self.origin, "commit", "-qm", "1")
         self.sh(self.tmp, "clone", "-q", str(self.origin), str(self.clone))
+        self.sh(self.clone, "config", "core.autocrlf", "false")
 
     def nou(self):  # algú puja un canvi a a.txt i b.txt
         (self.origin / "a.txt").write_bytes(b"u\ndos\ntres\n")

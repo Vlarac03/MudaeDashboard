@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Python unit tests
+        run: python -m unittest discover tests
+      - name: Translations check
+        run: python tools/textos.py
+      - name: JS unit tests
+        run: |
+          node tests/test_oc.mjs
+          node tests/test_oq.mjs
+          node tests/test_rutina.mjs
+          node tests/test_millores.mjs
+      - name: Build release ZIP
+        run: python tools/fer_zip.py
+      - name: Browser tests
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node tests/test_navegador.cjs

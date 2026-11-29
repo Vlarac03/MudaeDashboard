@@ -44,8 +44,11 @@ def keys():
 if __name__ == "__main__":
     from i18n import STRINGS
     ks = sorted(keys())
+    bad = False
     for lang in STRINGS:
         miss = [k for k in ks if k not in STRINGS[lang]]
+        bad = bad or bool(miss)
         print(f"{lang}: {len(ks) - len(miss)}/{len(ks)} traduïts")
         for k in miss:
             print("   ", repr(k))
+    sys.exit(1 if bad else 0)

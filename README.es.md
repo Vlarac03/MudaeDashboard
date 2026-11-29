@@ -24,7 +24,7 @@ _Capturas del panel con datos de ejemplo._
 4. En el panel, pega lo que te envía Mudae en la casilla de arriba del todo, que se ve en todas las pestañas (o pulsa Ctrl+V donde quieras, o arrastra un texto). Adivina qué es cada mensaje y lo guarda solo. Por orden:
    - **Tu harem**: escribe `$mma+s` en Discord, copia el mensaje que te llega por privado y pégalo.
    - **Tu wishlist**: `$wl`.
-   - **Cada serie que coleccionas**: `$imaso <serie>` (por ejemplo, `$imaso Harry Potter`). Una serie nueva te espera: comprueba su nombre en «Poner al día» y pulsa **Guardar y actualizar**.
+   - **Cada serie que coleccionas**: `$imaso <serie>` (por ejemplo, `$imaso Harry Potter`). Una serie nueva se confirma ahí mismo, debajo de la casilla de arriba del todo (puedes corregir el nombre y pulsar **Guardar y actualizar**), sin tener que ir a «Poner al día».
    - **Después, todas de golpe**: en «Poner al día», elige «Todas tus series», copia el comando que sale (`$imaa+os Serie 1 $ Serie 2 $ …`) y pega todos los mensajes que te devuelve Mudae.
    - **Tu servidor y tú**: el recuadro **¡Pendiente!**, debajo de la casilla (también en todas las pestañas), dice qué comandos faltan (`$tu`, `$settings`, `$bonus`, `$k`…). Pégalos igual.
 
@@ -72,8 +72,10 @@ Pruebas:
 ```bash
 python -m unittest discover tests
 node tests/test_oc.mjs
+node tests/test_oq.mjs
 node tests/test_rutina.mjs
 node tests/test_millores.mjs
+node tests/test_navegador.cjs  # usa Playwright si está instalado
 ```
 
 Textos sin traducir: `python tools/textos.py`. Un `.zip` limpio para pasárselo a alguien (sin datos personales): `python tools/fer_zip.py`.
