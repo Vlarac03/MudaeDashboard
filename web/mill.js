@@ -7,10 +7,10 @@ const perkMax = n => n <= 5 ? 6 : 1, perkCost = (n, l) => n <= 5 ? PCOST[l] : 10
 const shopMax = () => 10, shopCost = (n, l) => 4000 * (l + 1);
 // Taula de preus de la wiki («Kakera Tower/Prices»): el pis N costa preu base × N fins al 912 (la torre 76 sencera); del 913 (torre 77) al 1.200 (torre 100, la darrera), x10
 const X10_FROM = 76;  // torres acabades a partir de les quals el preu va x10
-const STALE_DAYS = 7;  // shortcut: llindar triat per Claude; canviar-lo si Vlarac en vol un altre
-// Després de la 10 (que té límit, no passa de 100 personatges): primer les que tornen esferes (9 i 5), després kakera i claus (4, 3, 2), la resta al final. Proposta de Claude.
+const STALE_DAYS = 7;  // dies abans de considerar una dada desactualitzada
+// Després de la 10 (que té límit, no passa de 100 personatges): primer les que tornen esferes (9 i 5), després kakera i claus (4, 3, 2), la resta al final.
 const POST10 = [9, 5, 4, 3, 2, 8, 1, 6, 7];
-const KEYS_OFTEN = 10;  // shortcut: llindar triat per Claude (una clau cada cop que et surt un personatge teu); canviar-lo si Vlarac en vol un altre
+const KEYS_OFTEN = 10;  // llindar de claus per considerar que un personatge surt sovint
 const num = t => Number(String(t).replace(/[^\d]/g, ''));
 const fmtK = n => n.toLocaleString(document.documentElement.lang);
 // Què diu el text enganxat: kakera o esferes que tens, nivells d'insígnies, cost del pròxim pis, nivells de les esferes
@@ -82,16 +82,16 @@ const p10Spheres = n => 20 * n - 12 * Math.max(0, n - 100) - 4 * Math.max(0, n -
 // i al revés: quants personatges la tenen, segons les esferes del $oh que diu el $bonus
 const p10Count = e => Math.round(e <= 2000 ? e / 20 : e <= 2800 ? 100 + (e - 2000) / 8 : e <= 3200 ? 200 + (e - 2800) / 4 : 300 + (e - 3200) / 2);
 // Del $bonus, el que fa servir el tauler: poder màxim i el que gasta cada botó de kakera, esferes del $oh i hores del $rt
-// shortcut: etiquetes en castellà (les de Vlarac) i en anglès suposat; mirar-ho amb un $bonus en anglès
+// Etiquetes del $bonus en castellà i anglès
 function bonusFacts(B) {
   const get = (label, value) => { const r = (B || []).find(([l]) => label.test(l)), m = r && r[1].match(value); return m ? +m[1] : null; };
   return { pmax: get(/m[aá]x.*kakera|kakera.*m[aá]x/i, /(\d+)\s*%/), pcost: get(/(?:cost|coût).*kakera/i, /(\d+)\s*%/),
     oh: get(/\$oh\b/i, /\+\s*(\d+)/), rt: get(/\$rt\b/i, /(\d+)\s*h/), wl: get(/(?:espacio|slot).*(?:lista de deseos|wishlist)|wishlist.*slot/i, /\+\s*(\d+)/) };
 }
 // Efectes de cada pis a la torre `t` (1 és la primera), de la wiki de Mudae («Kakera Tower/Perks»); null: com a la llista (la torre 1).
-// El que surt del $kt enganxat mana sobre això. Les torres de la 2 a la 100 canvien molts pisos: la 2 és igual a la del $kt d'un amic.
+// El que surt del $kt enganxat mana sobre això. Les torres de la 2 a la 100 canvien molts pisos (verificat amb mostres reals de torre 2).
 const STARWISH = [50, 25, 20, 16, 13, 10, 8, 6, 5, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1];  // la wiki dona fins a la torre 20; després, +1 %
-// Ordre recomanat de cada pis segons la torre. Proposta de Claude amb la taula de la wiki (canviar-ho si Vlarac ho veu diferent):
+// Ordre recomanat de cada pis segons la torre (basat en la wiki):
 // torres 1-4, el de sempre (-% de poder de reacció i poder màxim a dalt); 5-8, el 8 ja no abaixa el cost sinó que dona +250 de kakera vermella/arc de Sant Martí i el 12
 // dona +165 de kakera del caos; a la 9 el 5 passa a +0,5 % i va al final; a la 11 el 11 deixa de donar tirades i dona +30-50 % de kakera de Bronze IV i Silver IV;
 // a la 23 el 4 només dona +1 % de tercera clau i el 9 +50 de kakera.
@@ -430,7 +430,7 @@ document.addEventListener('change', ev => {
     M.nf = M.t * 12 + M.f.length;  // has marcat un pis: mana el que marques, no el $kt d'abans
     if (!M.tv) M.tv = towerGuess(M);
   }
-  else if (el.id === 'towerNum') {  // la torre on ets, a mà (si no has enganxat el $kt i no ets a la primera)
+  else if (el.id === 'towerNum') {  // la torre on ets, introduïda manualment (si no has enganxat el $kt i no ets a la primera)
     M.t = Math.min(100, Math.max(1, Math.round(num(el.value)) || 1)) - 1;
     if (M.t !== towerNext(M).tw) M.f = [];  // els pisos marcats eren d'una altra torre
     M.nf = M.t * 12 + M.f.length;

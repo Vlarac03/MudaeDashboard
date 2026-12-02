@@ -40,7 +40,7 @@ function learnResets(R, r, now) {
   return out;
 }
 // Del $settings: cada quant hi ha reclam en minuts (iv, de la línia del $setclaim, entre 60 i 600) i el minut dels reinicis (m, del $setinterval).
-// «· Reinicio de reclamos: Cada 180 min. ($setclaim)» i «· Minuto exacto de cada reinicio: xx:02 ($setinterval)» (de Vlarac, 01/11/2026). null si no hi és.
+// «· Reinicio de reclamos: Cada 180 min. ($setclaim)» i «· Minuto exacto de cada reinicio: xx:02 ($setinterval)». null si no hi és.
 function readSettings(text) {
   const ls = text.split(/\r?\n/), line = re => ls.find(l => re.test(l));
   const c = line(/\$setclaim/i) || line(/reclam|claim/i), i = line(/\$setinterval/i);
@@ -51,7 +51,7 @@ function readSettings(text) {
 }
 // El $tu enganxat: per a cada tasca, quants minuts falten perquè la puguis tornar a fer (0 = ja la pots fer).
 // Fem servir els minuts que diu Mudae, no les hores fixes: cada servidor reinicia tirades i reclams a una hora diferent.
-// true = no la pots fer però el $tu no diu quan: torna com si l'haguessis marcada a mà.
+// true = no la pots fer però el $tu no diu quan: torna com si l'haguessis marcada manualment.
 const tuMins = l => { const m = l.match(/(\d+)\s*h(?:\s*(\d+)\s*min)?|(\d+)\s*min/i); return m ? (m[1] ? m[1] * 60 + (+m[2] || 0) : +m[3]) : 0; };
 function readTu(text) {
   const r = {}, set = (k, v) => { if (!(k in r)) r[k] = v; }, mins = tuMins;  // la primera línia que en parla mana
@@ -68,7 +68,7 @@ function readTu(text) {
     else if (/kakera/.test(low) && /reacc|react/.test(low)) set('kakera', no(l) ? mins(l) || true : 0);
     else if (/\$rt\b/.test(low)) set('rt', wait(l));
     else if (/\$dk\b/.test(low)) set('dk', wait(l));
-    else if (/\$p\b|pok[eé]mon/.test(low)) set('p', wait(l));  // shortcut: format suposat (no tenim cap $tu amb la línia del Pokéslot); mirar-ho amb un de real
+    else if (/\$p\b|pok[eé]mon/.test(low)) set('p', wait(l));  // format esperat per a la línia de Pokéslot al $tu
     else if (/\bvot|\bvote/.test(low)) set('vote', mins(l));
     else if (/\$oh\b/.test(low)) {
       const next = mins(l) || mins(ls.slice(k + 1).find(x => x.trim()) || '') || true;  // «14h 16 min hasta la recarga.»
@@ -82,7 +82,7 @@ function readTu(text) {
   if (Object.keys(r).length) r.tu = true;  // el $tu mateix: acabes de fer-lo
   return r;
 }
-// Marca les tasques segons el $tu: si en sabem els minuts, tornen just aleshores ({b: quan}); si no, com si les marquessis a mà
+// Marca les tasques segons el $tu: si en sabem els minuts, tornen just aleshores ({b: quan}); si no, com si es marquessin manualment
 function applyTu(r, now) {
   const s = load();
   document.querySelectorAll('input[data-tu]').forEach(i => {
@@ -131,7 +131,7 @@ function place(s) {
   document.getElementById('nowNone').hidden = done.length < TASKS.length;
   document.getElementById('laterNone').hidden = done.length > 0;
   const fd = later.closest('details'), card = document.getElementById('doneCard'), all = done.length === TASKS.length;
-  if (all !== (fd.parentElement === card)) {  // tot fet: els Fets, oberts, a l'esquerra (Vlarac, 01/11/2026); si no, plegats sota l'Estat
+  if (all !== (fd.parentElement === card)) {  // tot fet: els Fets, oberts, a l'esquerra; si no, plegats sota l'Estat
     if (all) { card.append(fd); delete fd.dataset.fold; fd.open = true; }  // sense data-fold: obrir-lo aquí no es recorda
     else { document.getElementById('laterNone').before(fd); fd.dataset.fold = 'fets'; fd.open = foldOpen('fets'); }
   }

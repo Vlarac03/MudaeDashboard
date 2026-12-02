@@ -64,7 +64,7 @@ function show(s) {  // clicar la sèrie oberta la tanca
   draw();
   if (!album.hidden) album.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
-// en canviar de pestanya, la col·lecció oberta es tanca (Vlarac, 02/11/2026): en tornar, totes plegades
+// en canviar de pestanya, la col·lecció oberta es tanca: en tornar, totes plegades
 window.onVista = v => { if (v !== 'coll' && !album.hidden) { album.hidden = true; draw(); } };
 hide.onchange = () => { try { localStorage.setItem('mudae-hide', hide.checked ? '1' : '0'); } catch (e) {} draw(); };
 document.querySelectorAll('.row[data-serie]').forEach(r => {

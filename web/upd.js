@@ -84,7 +84,7 @@ function autoKind(newIfMissing) {
   syncUpd(); updMsg.innerHTML = '<span class="tag">' + esc(T('Detectat: {k}', { k: kindSel.selectedOptions[0].textContent })) + '</span>';
   return true;
 }
-// En enganxar, es desa sol si és segur (Vlarac, 01/11/2026): el harem, la wishlist, totes les sèries o una sèrie que ja tens.
+// En enganxar, es desa sol si és segur: el harem, la wishlist, totes les sèries o una sèrie que ja tens.
 // Una sèrie nova o una col·lecció especial (hi enganxes el $imaso d'una altra sèrie) les tries tu i cliques «Desar i actualitzar».
 let updSaving = null;  // la promesa del darrer desat automàtic: la casella de dalt de tot hi mira si ha fallat
 function autoSave() {  // false: no es desa sol · 'check': cal que ho confirmis · 'saving': ja s'està desant

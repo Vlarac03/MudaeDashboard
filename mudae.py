@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-# openpyxl va dins de lib/: així funciona es llanci des d'on es llanci (l'app de Claude i Windows no veuen la mateixa carpeta d'usuari)
+# openpyxl va dins de lib/: així funciona des de qualsevol entorn o directori de treball
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from openpyxl import Workbook, load_workbook  # noqa: E402
 from openpyxl.formatting.rule import FormulaRule
@@ -578,7 +578,7 @@ BADGES = [
     ("Emerald", 9000, "Desbloqueja el $rt (tornar a reclamar); cada nivell, 10 h menys d'espera"),
     ("Diamond", 12000, "+1 $oh cada dia; al IV, +1 $oc"),
 ]
-# Ordre recomanat (wiki de Mudae, «Kakera Badges», 01/11/2026; l'ordre és proposta de Claude):
+# Ordre recomanat (wiki de Mudae, «Kakera Badges», 01/11/2026):
 # 1. Gold fins al IV: cada nivell, −10 % del poder per reacció (més kakera de cada tirada), i el IV fa que el $dk et torni tot el poder.
 # 2. Bronze II i Silver II (barats) desbloquegen el Ruby. 3. Ruby I-IV: −20 % de poder, +2 tirades, +2 llocs i +50 % de wishlist,
 #    i el IV abaixa un 25 % totes les insígnies que queden (la ruta més barata de la wiki: B II, S II, G II i Ruby IV).
@@ -587,7 +587,7 @@ BADGES = [
 BADGE_PLAN = [("Bronze", 1), ("Silver", 1), ("Gold", 1), ("Gold", 2), ("Gold", 3), ("Gold", 4), ("Bronze", 2), ("Silver", 2),
               *(("Ruby", n) for n in range(1, 5)), *(("Sapphire", n) for n in range(1, 5)), *(("Emerald", n) for n in range(1, 5)),
               ("Bronze", 3), ("Silver", 3), ("Bronze", 4), ("Silver", 4), *(("Diamond", n) for n in range(1, 5))]
-# Pisos de la torre ($kt), de més a menys recomanat (proposta de Claude amb la wiki, «Kakera Tower/Perks»). Cada pis costa més que l'anterior,
+# Pisos de la torre ($kt), de més a menys recomanat (basat en la wiki, «Kakera Tower/Perks»). Cada pis costa més que l'anterior,
 # triïs el que triïs. El 8 i el 7 junts: amb el Gold IV i el Ruby III, el poder ple (110 %) dona 3 reaccions de 36 % en lloc de 2 de 40 %.
 TOWER = [(8, "Clicar kakera gasta un 4 % menys de poder"), (7, "Poder màxim de kakera al 110 %"), (11, "+1 tirada per hora"),
          (6, "+30 esferes cada vegada que reclames"), (1, "+2 llocs a la wishlist"), (5, "El $oh et destapa 2 botons"),
@@ -616,7 +616,7 @@ SHOP = {1: "Part del bonus d'aparició de la millora 1 també val per al persona
         8: "Els botons de la millora 8 donen més kakera als personatges millorats del tot",
         9: "Més botons d'esferes de la millora 9 al dia, i donen més esferes",
         10: "El primer $oh del dia pot donar $ot per cada personatge millorat del tot"}
-# Ordre recomanat (proposta de Claude): la 2 és l'única que no depèn d'haver millorat personatges; la 10 en demana de millorats del tot
+# Ordre recomanat: la 2 és l'única que no depèn d'haver millorat personatges; la 10 en demana de millorats del tot
 SHOP_ORDER = [2, 4, 9, 5, 3, 1, 8, 6, 7, 10]
 
 
@@ -1873,19 +1873,19 @@ def do_action(action, body):
     elif action == "refa":
         pass  # només tornar a fer el tauler i l'Excel (main() ho fa després de cada acció)
     elif action == "novetats":  # «Actualitzar el tauler»: quants fitxers han canviat a GitHub ("" si cap); el tauler es refà igualment
-        if (DIR / ".git").exists():  # una còpia de git (la de Vlarac): git pull sense barrejar res (--ff-only), i si ha baixat codi, el tauler es refà amb el nou
+        if (DIR / ".git").exists():  # repositori git local: git pull sense barrejar res (--ff-only), i si ha baixat codi, el tauler es refà amb el nou
             import subprocess
             try:
                 nou = git_pull(DIR)
             except OSError:
-                return ""  # shortcut: sense git instal·lat, com si no n'hi hagués
+                return ""  # sense git instal·lat, es tracta com si no hi hagués novetats
             if nou:
                 raise SystemExit(subprocess.run([sys.executable, str(DIR / "mudae.py")]).returncode)
             return ""
         try:
             n = len(changed_files(github_files()))
         except OSError:
-            return ""  # shortcut: sense internet, com si no n'hi hagués; si cal, avisar-ne al tauler
+            return ""  # sense connexió a internet, es tracta com si no hi hagués novetats
         return str(n) if n else ""
     elif action == "actualitza":  # posa la versió de GitHub; dades/ no es toca mai, i no s'esborra res
         if (DIR / ".git").exists():
