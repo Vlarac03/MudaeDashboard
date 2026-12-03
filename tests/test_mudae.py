@@ -536,6 +536,12 @@ class Genere(Base):
         self.assertNotIn("Harry Potter", p["h"] + p["w"])
         self.assertIn("Harry Potter", p["x"])
 
+    def test_cap_resultat_compta_com_a_fet(self):  # el cas de Victor: cap «tots dos» a cap de les sèries de l'ordre
+        mudae.save_paste("genere-x", "", "-----\nHarry Potter + Howl's Moving Castle   0/0\n(bundle)\n\n\n:western_anim: \n\n(No hay resultados)\n")
+        self.assertEqual(mudae.gender_pending()["x"], [])
+        self.assertEqual(mudae.gender_pending()["h"], ["Harry Potter", "Howl's Moving Castle"])
+        self.assertFalse((self.tmp / "genere.json").exists())
+
     def test_sense_res_no_es_desa(self):
         with self.assertRaises(ValueError):
             mudae.save_paste("genere-h", "", "Aixo no es de Mudae\n")

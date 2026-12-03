@@ -1411,13 +1411,18 @@ def save_gender(code, text, serie="", groups=()):
             names = {known[n.casefold()] for n in body if n.casefold() in known}  # els àlies del títol no són personatges
             if names:
                 found[serie] = names
-    if not found:
-        raise ValueError(t("No he trobat cap personatge de les teves sèries. Tria Homes, Dones o Tots dos segons l'ordre que has enviat i copia tots els missatges."))
-    data = read_gender()
-    for s, names in found.items():
-        data.setdefault(s, {}).update(dict.fromkeys(names, code))
-    save_json(DADES / "genere.json", data)
     done = set(found)
+    if not found:  # cap personatge d'aquest gènere («… 0/0», «No hay resultados»): les sèries del títol queden fetes igualment
+        title = next((m.group(1) for r in text.splitlines()[:6] if (m := re.match(r"^(.*?)\s+0\s*/\s*0$", clean(r)))), "")
+        parts = {p.strip().casefold() for p in [title, *title.split(" + ")]}
+        done = {s for s in normal if s.casefold() in parts}
+    if not done:
+        raise ValueError(t("No he trobat cap personatge de les teves sèries. Tria Homes, Dones o Tots dos segons l'ordre que has enviat i copia tots els missatges."))
+    if found:
+        data = read_gender()
+        for s, names in found.items():
+            data.setdefault(s, {}).update(dict.fromkeys(names, code))
+        save_json(DADES / "genere.json", data)
     for g in groups:
         if done & set(g):
             done |= set(g) & set(normal)
