@@ -522,7 +522,7 @@ class Genere(Base):
         self.assertEqual(p["h"], ["Howl's Moving Castle"])
         self.assertEqual(p["w"], ["Harry Potter", "Howl's Moving Castle"])
 
-    def test_serie_nova_no_torna_a_demanar_les_altres(self):  # el cas de Victor: afegeix una sèrie i només li demana aquella
+    def test_serie_nova_no_torna_a_demanar_les_altres(self):  # una sèrie nova: només es demana aquella
         for c, who in (("h", "Dobby - Harry Potter\nHowl - Howl's Moving Castle"), ("w", "Luna Lovegood - Harry Potter\nSophie Hatter - Howl's Moving Castle"),
                        ("x", "Thestral - Harry Potter")):  # Howl no té cap «tots dos»: era al grup de l'ordre, i compta com a fet
             mudae.save_paste("genere-" + c, "", who + "\n", groups=[["Harry Potter", "Howl's Moving Castle"]])
@@ -536,7 +536,7 @@ class Genere(Base):
         self.assertNotIn("Harry Potter", p["h"] + p["w"])
         self.assertIn("Harry Potter", p["x"])
 
-    def test_cap_resultat_compta_com_a_fet(self):  # el cas de Victor: cap «tots dos» a cap de les sèries de l'ordre
+    def test_cap_resultat_compta_com_a_fet(self):  # cap «tots dos» a cap de les sèries de l'ordre
         mudae.save_paste("genere-x", "", "-----\nHarry Potter + Howl's Moving Castle   0/0\n(bundle)\n\n\n:western_anim: \n\n(No hay resultados)\n")
         self.assertEqual(mudae.gender_pending()["x"], [])
         self.assertEqual(mudae.gender_pending()["h"], ["Harry Potter", "Howl's Moving Castle"])
