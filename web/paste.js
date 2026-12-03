@@ -48,6 +48,16 @@ function pasteOne(text, area = tuText, msg = tuMsg) {  // area i msg: la casella
     return;
   }
   txt.value = text;
+  // has triat un gènere a «Posar al dia» (o des de «Pendent!»): la resposta del $imaa+osh= sembla «Totes les sèries» o el harem
+  if (genCode() && ['totes', 'harem', 'serie'].includes(detect(text).kind)) {
+    syncUpd();
+    if (!updBtn.disabled) {
+      area.value = ''; updSaving = updBtn.onclick();
+      msg.innerHTML = '<span class="tag">' + esc(T('Desant…')) + '</span> <span class="muted">' + esc(kindSel.selectedOptions[0].textContent) + '</span>';
+      Promise.resolve(updSaving).then(() => { if (updMsg.querySelector('.bad')) msg.innerHTML = updMsg.innerHTML; });
+      return;
+    }
+  }
   if (autoKind(true)) {  // el harem, la wishlist o sèries: es desa sol si és segur; si no, ho confirmes aquí mateix, sense canviar de pestanya
     area.value = '';
     const r = autoSave();

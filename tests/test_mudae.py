@@ -146,6 +146,24 @@ class Desar(Base):
         self.assertEqual((self.tmp / "series/HP.txt").read_text(encoding="utf-8"), "Hedwig 💞 => anna\nDobby 💞 => jo\n")
         self.assertEqual([n for n, _ in mudae.lines(self.tmp / "harem.txt")], ["Dobby"])
 
+    def test_rebut_amb_cor_sense_propietari(self):  # «San 💞» (no sabem de qui): «Ja són meus» també el troba
+        self.write("harem.txt", "")
+        self.write("series/HP.txt", "San  💞\n")
+        mudae.mark_received("San")
+        self.assertEqual((self.tmp / "series/HP.txt").read_text(encoding="utf-8"), "San 💞 => jo\n")
+
+    def test_desar_no_deixa_res_a_mitges(self):  # es desa en un provisional i es canvia d'una vegada: no en queda cap
+        mudae.save_json(self.tmp / "genere.json", {"Pingu": {"Pingu": "h"}})
+        mudae.save_json(self.tmp / "genere.json", {"Pingu": {"Pinga": "w"}})
+        self.assertEqual(mudae.read_gender(), {"Pingu": {"Pinga": "w"}})
+        self.assertEqual(list(self.tmp.glob("*.nou")), [])
+
+    def test_classifica_sense_fitxer_de_sobrants(self):
+        (self.tmp / "series-sobrants.json").unlink()
+        self.write("harem.txt", "Aloe\n")
+        mudae.classify("Aloe", "Una altra")
+        self.assertEqual(json.loads((self.tmp / "series-sobrants.json").read_text(encoding="utf-8")), {"Una altra": ["Aloe"]})
+
     def test_totes_les_series(self):  # $imaa+os Castle $ Pingu $ Eevees: el propietari va abans de la sèrie
         self.write("series/Castle.txt", "Kate Beckett\nKevin Ryan\n")
         self.write("series/Pingu.txt", "Pingu\nPinga\nRobby the Seal\n")
@@ -486,12 +504,26 @@ class Genere(Base):
         mudae.save_paste("genere-w", "Harry Potter", "Harry Potter 3/62\n\nHP\nHarry Potter and the Sorcerer's Stone\n4 más - Escriba $ima? para mostrar todos los alias.\n:western_anim: \n\nHermione Granger 💞 => jo\nNagini 💞 => pep\nLuna Lovegood\n")
         self.assertEqual(mudae.read_gender()["Harry Potter"], {"Hermione Granger": "w", "Nagini": "w", "Luna Lovegood": "w"})  # sense els àlies
 
-    def test_apunta_quins_generes_has_enganxat(self):  # per a «Pendent!»: desapareix el que ja has enganxat
+    def test_apunta_quins_generes_has_enganxat(self):  # per a «Pendent!» i l'ordre: només les sèries que encara no el tenen
+        self.assertEqual(mudae.gender_pending()["h"], ["Harry Potter", "Howl's Moving Castle"])
         mudae.save_paste("genere-h", "Harry Potter", "Harry Potter 3/9\n\nHP\n:western_anim: \n\nDobby\nHarry Potter 💞 => jo\n")
-        meta = mudae.read_meta()
-        self.assertTrue(meta.get("genere-h"))
-        self.assertFalse(meta.get("genere-w"))
-        self.assertEqual(meta["genere-u"], 9)  # 6 de Harry Potter i 3 de Howl, sense gènere
+        p = mudae.gender_pending()
+        self.assertEqual(p["h"], ["Howl's Moving Castle"])
+        self.assertEqual(p["w"], ["Harry Potter", "Howl's Moving Castle"])
+
+    def test_serie_nova_no_torna_a_demanar_les_altres(self):  # el cas de Victor: afegeix una sèrie i només li demana aquella
+        for c, who in (("h", "Dobby - Harry Potter\nHowl - Howl's Moving Castle"), ("w", "Luna Lovegood - Harry Potter\nSophie Hatter - Howl's Moving Castle"),
+                       ("x", "Thestral - Harry Potter")):  # Howl no té cap «tots dos»: era al grup de l'ordre, i compta com a fet
+            mudae.save_paste("genere-" + c, "", who + "\n", groups=[["Harry Potter", "Howl's Moving Castle"]])
+        self.assertEqual(mudae.gender_pending(), {"h": [], "w": [], "x": []})  # encara que quedin personatges sense gènere
+        self.write("series/Castle.txt", "Kate Beckett\nRichard Castle 💞 => jo\n")
+        self.assertEqual(mudae.gender_pending(), {"h": ["Castle"], "w": ["Castle"], "x": ["Castle"]})
+
+    def test_series_amb_genere_d_abans(self):  # sense «genere-fet»: si ja en té d'aquell gènere, o cap sense, ja està fet
+        self.write("genere.json", json.dumps({"Harry Potter": {"Dobby": "h", "Luna Lovegood": "w"}}))
+        p = mudae.gender_pending()
+        self.assertNotIn("Harry Potter", p["h"] + p["w"])
+        self.assertIn("Harry Potter", p["x"])
 
     def test_sense_res_no_es_desa(self):
         with self.assertRaises(ValueError):

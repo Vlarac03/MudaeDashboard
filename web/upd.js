@@ -2,6 +2,8 @@
 // «Posar al dia»: enganxes el que diu Mudae i el servidor ho desa a dades/ i refà l'Excel i el tauler
 const GENPRE = { 'genere-h': '$imaa+osh= ', 'genere-w': '$imaa+osw= ', 'genere-x': '$imaa+oswh ' };
 const META = __META__, SPECIALS = __SPECIALS__, SIZES = __SIZES__, HAREM_N = __HAREM_N__, SOURCES = __SOURCES__;  // SOURCES: sèrie d'on surt una especial → [personatges, especial]
+const GENPEND = __GENPEND__;  // gènere → les teves sèries que encara no el tenen (una sèrie nova, per exemple)
+const genCode = () => kindSel.value.startsWith('genere-') ? kindSel.value.slice(7) : '';
 const kindSel = document.getElementById('updKind'), serieBox = document.getElementById('updSerieBox'), serieSel = document.getElementById('updSerie');
 const newIn = document.getElementById('updNew'), txt = document.getElementById('updText'), updBtn = document.getElementById('updBtn');
 const updMsg = document.getElementById('updMsg'), updCmd = document.getElementById('updCmd'), age = document.getElementById('updAge');
@@ -22,11 +24,12 @@ const allList = () => [...ALL, ...newSeries()];
 // Mudae contesta 1.000 personatges com a molt: l'ordre va per grups de 8 sèries i 1.000 personatges com a molt.
 // Primer les sèries noves (no en sabem la mida), com les has escrit; després les teves, les grans amb les petites.
 // Les especials hi entren amb les sèries d'on surten (Studio Ghibli → Howl's Moving Castle…); sense mida, com les noves.
-function groups() {
+// gen (h, w o x): l'ordre del gènere, només amb les sèries que encara no el tenen; el gènere d'un personatge no canvia.
+function groups(gen) {
   const n = s => SIZES[s] || (SOURCES[s] || [])[0] || 0, sum = g => g.reduce((t, s) => t + n(s), 0), out = [];
-  const src = Object.keys(SOURCES), nw = [...newSeries(), ...src.filter(s => !n(s))];
+  const src = gen ? [] : Object.keys(SOURCES), nw = gen ? [] : [...newSeries(), ...src.filter(s => !n(s))];
   for (let i = 0; i < nw.length; i += 8) out.push(nw.slice(i, i + 8));
-  const known = [...ALL, ...src.filter(s => n(s))].sort((a, b) => n(b) - n(a));
+  const known = [...(gen ? GENPEND[gen] || [] : ALL), ...src.filter(s => n(s))].sort((a, b) => n(b) - n(a));
   const gs = Array.from({ length: Math.max(Math.ceil(known.length / 8), Math.ceil(sum(known) / 1000)) }, () => []);
   for (const s of known) {
     let g = gs.filter(g => g.length < 8 && sum(g) + n(s) <= 1000).sort((a, b) => sum(a) - sum(b))[0];
@@ -52,7 +55,7 @@ function syncUpd() {
   document.getElementById('updEsp').hidden = !esp;
   const all = kindSel.value === 'totes', gen = kindSel.value.startsWith('genere-'), many = all || gen;
   const pre = gen ? GENPRE[kindSel.value] : '$imaa+os ';  // homes: h=, dones: w=, tots dos: wh (només els exactes, sense solapar-se)
-  const gs = groups(), cmds = gs.map(g => pre + g.join(' $ ')), today = new Date().toLocaleDateString('sv');  // sv: AAAA-MM-DD, com el servidor
+  const gs = groups(genCode()), cmds = gs.map(g => pre + g.join(' $ ')), today = new Date().toLocaleDateString('sv');  // sv: AAAA-MM-DD, com el servidor
   document.getElementById('updGen').hidden = !gen;
   const cmd = kindSel.value === 'harem' ? '$mma+s' : kindSel.value === 'wishlist' ? '$wl' : many ? (cmds.length === 1 ? cmds[0] : pre)
     : esp ? '$imaso ' : '$imaso ' + (serieName() || '<' + T('sèrie') + '>');
@@ -60,7 +63,7 @@ function syncUpd() {
   const allCopy = document.getElementById('updAllCopy');  // l'ordre sencera ben a la vista, amb les sèries
   document.getElementById('updAll').hidden = !many;
   const code = c => '<code>' + esc(c) + '</code>';
-  document.getElementById('updAllCmd').innerHTML = !cmds.length ? code(T('Encara no tens cap sèrie: escriu-les a «Sèries noves».'))
+  document.getElementById('updAllCmd').innerHTML = !cmds.length ? (gen ? '<span class="tag good">' + esc(T('Fet')) + '</span> ' + esc(T('Ja saps aquest gènere de totes les teves sèries.')) : code(T('Encara no tens cap sèrie: escriu-les a «Sèries noves».')))
     : cmds.length === 1 ? code(cmds[0])
     : '<span class="muted" style="font-size:13px">' + esc(T("Mudae contesta 1.000 personatges com a molt: envia els grups d'un en un i enganxa cada resposta abans d'enviar el següent. Les sèries noves van primer.")) + '</span>'
       + cmds.map((c, i) => '<div class="give-row"><b>' + esc(T('Grup {n} de {t}', { n: i + 1, t: cmds.length })) + '</b>'
@@ -108,6 +111,12 @@ txt.addEventListener('paste', () => setTimeout(() => {
   try { const v = localStorage.getItem('mudae-' + el.id); if ([...el.options].some(o => o.value === v)) el.value = v; } catch (e) {}
   el.addEventListener('change', () => { try { localStorage.setItem('mudae-' + el.id, el.value); } catch (e) {} });
 });
+// el gènere triat, quan ja el tenen totes les sèries: el següent que falta, o «Totes les teves sèries»
+// (si no, una resposta del $imaa+os enganxada a dalt de tot es desaria com a gènere)
+if (genCode() && !(GENPEND[genCode()] || []).length) {
+  kindSel.value = ['h', 'w', 'x'].filter(c => (GENPEND[c] || []).length).map(c => 'genere-' + c)[0] || 'totes';
+  try { localStorage.setItem('mudae-updKind', kindSel.value); } catch (e) {}
+}
 // les sèries noves que encara no has desat es recorden (enganxes els grups d'un en un i la pàgina es recarrega)
 try { allNew.value = localStorage.getItem('mudae-updAllNew') || ''; allNew.value = newSeries().join(' $ '); } catch (e) {}
 allNew.addEventListener('input', () => { try { localStorage.setItem('mudae-updAllNew', allNew.value); } catch (e) {} });
@@ -133,9 +142,8 @@ updBtn.onclick = async () => {
   updBtn.disabled = true; updMsg.textContent = T('Desant…');
   try {
     const noves = kindSel.value === 'totes' ? newSeries() : kindSel.value === 'serie' && serieSel.value === '__new__' ? [serieName()] : [];
-    const j = await postJSON('/dades', { kind: kindSel.value, serie: serieName(), text: txt.value, noves: kindSel.value === 'totes' ? noves : [] });
+    const j = await postJSON('/dades', { kind: kindSel.value, serie: serieName(), text: txt.value, noves: kindSel.value === 'totes' ? noves : [], grups: genCode() ? groups(genCode()) : [] });
     if (j.ok) {
-      try { const nx = { 'genere-h': 'genere-w', 'genere-w': 'genere-x' }[kindSel.value]; if (nx) localStorage.setItem('mudae-updKind', nx); } catch (e) {}
       try { sessionStorage.setItem('mudae-desat', kindSel.selectedOptions[0].textContent); } catch (e) {}
       try { if (j.warn) sessionStorage.setItem('mudae-avis', j.warn); if (noves.length) sessionStorage.setItem('mudae-abans', JSON.stringify(ALL)); } catch (e) {}
       location.reload();

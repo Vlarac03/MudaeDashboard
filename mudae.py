@@ -12,6 +12,7 @@ import csv
 import base64
 import datetime as dt
 import html
+import io
 import json
 import os
 import re
@@ -23,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from openpyxl import Workbook, load_workbook  # noqa: E402
 from openpyxl.formatting.rule import FormulaRule
+from openpyxl.utils.indexed_list import IndexedList
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.workbook.properties import CalcProperties
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -35,6 +37,27 @@ def _web(nom):
     return (DIR / "web" / nom).read_text(encoding="utf-8")
 DADES = DIR / "dades"
 DADES.mkdir(exist_ok=True)  # si falta (còpia nova), que no peti
+
+
+def save(path, text):
+    """Desa sense deixar mai un fitxer a mitges: primer en un de provisional i després el canvia d'una vegada.
+    Si es tallés (es penja, s'apaga l'ordinador), queda el d'abans sencer, no un JSON trencat que esborraria les dades en tornar-lo a desar."""
+    tmp = path.with_name(path.name + ".nou")
+    tmp.write_text(text, encoding="utf-8")
+    for intent in range(6):  # l'antivirus o l'indexador de Windows bloquegen el fitxer un instant
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            if intent == 5:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.3)
+
+
+def save_json(path, data):
+    save(path, json.dumps(data, ensure_ascii=False, indent=1))
+
+
 XLSX = DIR / "Mudae - estrategia.xlsx"
 DASH = DIR / "dashboard.html"
 HIST = DADES / "historial.csv"
@@ -195,7 +218,7 @@ def save_sources(learned):
     m = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     for sp, d in learned.items():
         m.setdefault(sp, {}).update(d)
-    f.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_json(f, m)
 
 
 def parse_owners(text):
@@ -241,8 +264,23 @@ def old_inputs():
     old = {"col": {}, "col_name": {}, "trade": {}, "sob": {}}
     if not XLSX.exists():
         return old
+    def rows(name, first):
+        ws = sheet(wb, name)
+        return (tuple(r) + (None,) * 7 for r in ws.iter_rows(min_row=first, values_only=True)) if ws else ()
     try:
-        wb = load_workbook(XLSX)
+        wb = load_workbook(XLSX, read_only=True)  # només hi llegim el que vas escriure a mà: molt més ràpid
+        try:  # en mode de només lectura el fitxer queda obert fins a close(): si no, Windows no deixaria desar el nou
+            for r in rows("Col·lecció", 2):  # (+ None: una fila pot venir més curta si les últimes cel·les són buides)
+                if r[1]:
+                    old["col"][(r[0], r[1])] = old["col_name"][r[1]] = {"owner": r[2] or "", "prio": canon(r[4]), "notes": r[6]}
+            for r in rows("Intercanvis", 5):
+                if r[0] and r[1]:
+                    old["trade"][(r[0], r[1])] = (r[4], canon(r[5]))
+            for r in rows("Sobrants", 6):
+                if r[1]:
+                    old["sob"][r[1]] = canon(r[2])
+        finally:
+            wb.close()
     except PermissionError:
         raise
     except Exception:  # Excel corrupte (BadZipFile, KeyError, XML…): es guarda com a .bak i es continua amb un de nou
@@ -252,19 +290,7 @@ def old_inputs():
             bak = XLSX.with_suffix(f".bak{n}")
         os.replace(XLSX, bak)
         print("AVIS: " + t("No he pogut llegir l'Excel (potser està malmès): l'he guardat com a «{bak}» i en faig un de nou.", bak=bak.name))
-        return old
-    ws = sheet(wb, "Col·lecció")
-    for r in ws.iter_rows(min_row=2, values_only=True) if ws else ():
-        if r[1]:
-            old["col"][(r[0], r[1])] = old["col_name"][r[1]] = {"owner": r[2] or "", "prio": canon(r[4]), "notes": r[6]}
-    ws = sheet(wb, "Intercanvis")
-    for r in ws.iter_rows(min_row=5, values_only=True) if ws else ():
-        if r[0] and r[1]:
-            old["trade"][(r[0], r[1])] = (r[4], canon(r[5]))
-    ws = sheet(wb, "Sobrants")
-    for r in ws.iter_rows(min_row=6, values_only=True) if ws else ():
-        if r[1]:
-            old["sob"][r[1]] = canon(r[2])
+        return {"col": {}, "col_name": {}, "trade": {}, "sob": {}}
     return old
 
 
@@ -379,6 +405,9 @@ def write_excel(d):
     q = lambda v: str(v).replace('"', '""')  # cometes dins d'una fórmula
     options = lambda *vals: '"' + ",".join(t(v) for v in vals) + '"'
     wb = Workbook()
+    # Arial a tot el llibre: la lletra per defecte (la 0) és la de totes les cel·les sense lletra pròpia. Abans es canviava cel·la per
+    # cel·la i era un terç del temps de desar. shortcut: _fonts és intern d'openpyxl (la versió de lib/ és fixa); si s'actualitza, mirar-ho.
+    wb._fonts = IndexedList([Font(name=F, size=11)])
     # Resum
     ws = wb.active
     ws.title = t("Resum")
@@ -496,11 +525,6 @@ def write_excel(d):
             ws.cell(i, j, v).alignment = WRAP
     widths(ws, {"A": 30, "B": 24, "C": 24, "D": 66})
 
-    for s in wb.worksheets:
-        for row in s.iter_rows():
-            for c in row:
-                if c.font.name != F:
-                    c.font = Font(name=F, bold=c.font.bold, color=c.font.color, size=c.font.size)
     wb.calculation = CalcProperties(fullCalcOnLoad=True)  # openpyxl no desa resultats: Excel els calcula en obrir
     # es desa a part i després es canvia: un error a mig desar no fa malbé l'Excel bo.
     # Acaba en .xlsx: l'antivirus o OneDrive s'enduen els ".tmp" abans del canvi (FileNotFoundError).
@@ -532,15 +556,16 @@ def update_history(d):
         with HIST.open(encoding="utf-8", newline="") as f:
             rows = [r for r in csv.DictReader(f) if r["data"] != today]
     rows += [{"data": today, "serie": s["name"], "meus": s["Meu"], "total": s["total"]} for s in d["series"]]
-    with HIST.open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["data", "serie", "meus", "total"])
-        w.writeheader()
-        w.writerows(rows)
+    out = io.StringIO(newline="")
+    w = csv.DictWriter(out, fieldnames=["data", "serie", "meus", "total"], lineterminator="\n")  # save() ja posa el salt de Windows
+    w.writeheader()
+    w.writerows(rows)
+    save(HIST, out.getvalue())
     totals = {}
     for r in rows:
-        t = totals.setdefault(r["data"], [0, 0])
-        t[0] += int(r["meus"])
-        t[1] += int(r["total"])
+        tot = totals.setdefault(r["data"], [0, 0])  # no «t»: taparia la traducció t()
+        tot[0] += int(r["meus"])
+        tot[1] += int(r["total"])
     return sorted(totals.items())
 
 
@@ -885,16 +910,14 @@ def write_dashboard(d, hist):
     # botons per copiar les ordres que entén la casella d'Avui; $imaa+os, amb totes les teves sèries (com a «Posar al dia»)
     sources = {s: [n, sp] for sp, ss in special_sources().items() for s, n in ss.items()}  # les especials, per la sèrie d'on surten
     all_cmd = "$imaa+os " + " $ ".join([x["name"] for x in series if x["name"] not in spec] + list(sources))
-    mine_names = [x["name"] for x in series if x["name"] not in spec]
-    gmeta, gu = read_meta(), sum(v["u"] for v in gstats.values())
-    gdone = [c for c in GENDER_CODES if gmeta.get("genere-" + c)]
-    if mine_names and gu and not (len(gdone) == len(GENDER_CODES) and gu <= gmeta.get("genere-u", 0)):
-        # «Pendent!»: un botó per cada gènere que encara no has enganxat; porta a «Posar al dia» amb aquell gènere triat.
-        # Quan els tres són enganxats, només torna si han sortit personatges nous (amb més sense gènere que l'últim cop).
-        why = t("el gènere dels personatges, per saber si tirar $h, $w o $m: un sol cop")
-        labels = {"h": t("Homes de les sèries ($imaa+osh=)"), "w": t("Dones de les sèries ($imaa+osw=)"), "x": t("Tots dos gèneres ($imaa+oswh)")}
-        for c in [c for c in GENDER_CODES if c not in gdone] or list(GENDER_CODES):
-            need.append(["", why, labels[c], "genere-" + c])
+    # «Pendent!»: un botó per cada gènere que alguna sèrie teva encara no té (una sèrie nova, per exemple); porta a «Posar al dia»
+    # amb aquell gènere triat, i l'ordre només porta aquestes sèries
+    gpend = gender_pending(gstats)
+    why = t("el gènere dels personatges, per saber si tirar $h, $w o $m: un sol cop")
+    labels = {"h": t("Homes de les sèries ($imaa+osh=)"), "w": t("Dones de les sèries ($imaa+osw=)"), "x": t("Tots dos gèneres ($imaa+oswh)")}
+    for c in GENDER_CODES:
+        if gpend[c]:
+            need.append(["", why + " · " + ", ".join(gpend[c][:4]) + (" …" if len(gpend[c]) > 4 else ""), labels[c], "genere-" + c])
     mill_cmds = " ".join(cmd_html(c) for c in ("$k", "$kt", "$opz", "$opp <personatge>", "$os", "$mmy=", "$bonus", "$tu"))  # el que llegeix Millores
     paste_cmds = (" ".join(cmd_html(c) for c in ("$tu", "$settings", "$p", "$k", "$kt", "$opz", "$opp <personatge>", "$os", "$mmy=", "$bonus", "$mma+s", "$wl", "$imaso <sèrie>"))
                   + (f' <button class="cmd" id="todayAll" data-copy="{e(all_cmd)}" data-tip="{e(t("Totes les teves sèries"))}">$imaa+os</button>' if len(all_cmd) > 9 else "")
@@ -1120,7 +1143,7 @@ def write_dashboard(d, hist):
   <input type="text" id="updNew" spellcheck="false" autocomplete="off" aria-label="{T_("Nom de la sèrie, com surt a Mudae")}" placeholder="{T_("Nom de la sèrie, com surt a Mudae")}" hidden></span>
   <span>{T_("Ordre:")} <button class="cmd" id="updCmd" data-copy="$mma+s">$mma+s</button></span></div>
  <p class="muted" id="updEsp" style="margin:0;font-size:13px" hidden>{T_("Col·lecció especial: enganxa el $imaso de la sèrie d'on surten els personatges (totes les pàgines). Només se n'agafaran els d'aquesta col·lecció.")}</p>
- <p class="muted" id="updGen" style="margin:0;font-size:13px" hidden>{T_("Gènere: envia l'ordre, enganxa la resposta i repeteix-ho amb les altres dues (homes, dones i tots dos). Només cal fer-ho un cop per sèrie: el gènere d'un personatge no canvia.")}</p>
+ <p class="muted" id="updGen" style="margin:0;font-size:13px" hidden>{T_("Gènere: envia l'ordre, enganxa la resposta i repeteix-ho amb els altres dos (homes, dones i tots dos). L'ordre només porta les sèries que encara no el tenen: el gènere d'un personatge no canvia.")}</p>
  <div class="give" id="updAll" hidden><div class="give-row"><b>{T_("Ordre amb totes les teves sèries")}</b><button class="copybtn" id="updAllCopy" data-copy="">{T_("Copiar ordre")}</button></div><div id="updAllCmd"></div>
   <span class="muted" style="font-size:13px">{T_("1. Copia l'ordre: són les teves sèries separades amb $. 2. Envia-la a Mudae. 3. Enganxa a sota tot el que et contesti per privat (tots els missatges).")}</span>
   <label class="give-row">{T_("Sèries noves:")} <input type="text" id="updAllNew" spellcheck="false" autocomplete="off" style="flex:1;min-width:220px;width:auto" placeholder="{T_("Harry Potter $ Pingu $ ABBA")}"></label>
@@ -1270,7 +1293,7 @@ document.addEventListener('keydown', ev => {{ if (ev.key === 'Escape' && more.op
 <script>{JS_REC.replace("__GEN__", js(gstats)).replace("__GENCHAR__", js({k: v for k, v in read_gender().items() if k in gstats}))}</script>
 <script>{JS_COLL.replace("__DATA__", js(coll))}</script>
 <script>{JS_BACKUP}</script>
-<script>{JS_UPD.replace("__META__", js(read_meta())).replace("__SPECIALS__", js(spec)).replace("__SIZES__", js({x["name"]: x["total"] for x in series})).replace("__HAREM_N__", str(len(d["harem"]))).replace("__SOURCES__", js(sources))}</script>
+<script>{JS_UPD.replace("__META__", js(read_meta())).replace("__SPECIALS__", js(spec)).replace("__SIZES__", js({x["name"]: x["total"] for x in series})).replace("__HAREM_N__", str(len(d["harem"]))).replace("__SOURCES__", js(sources)).replace("__GENPEND__", js(gpend))}</script>
 <script>{JS_ESP}</script>
 <script>{JS_MILL.replace("__BADGES__", js([[n, p] for n, p, _ in BADGES])).replace("__PLAN__", js(BADGE_PLAN)).replace("__TOWER__", js([n for n, _ in TOWER])).replace("__PORD__", js([n for _, ns in PERK_GROUPS for n in ns])).replace("__SORD__", js(SHOP_ORDER)).replace("__PDESC__", js({n: t(x) for n, x in PERKS.items()})).replace("__SDESC__", js({n: t(x) for n, x in SHOP.items()}))}</script>
 <script>{JS_CLS}</script>
@@ -1279,7 +1302,7 @@ document.addEventListener('keydown', ev => {{ if (ev.key === 'Escape' && more.op
 <script>{JS_PASTE.replace("__NEED__", js(need))}</script>
 <script>{JS_WL.replace("__WL__", wl_json)}</script>
 <script>{JS_MINE.replace("__MINE__", js(mine)).replace("__COLLS__", js([x["name"] for x in series])).replace("__ALTRES__", js(ALTRES))}</script></body></html>"""
-    DASH.write_text(page, encoding="utf-8")
+    save(DASH, page)
 
 
 def run():
@@ -1339,7 +1362,7 @@ def series_path(serie):
 def touch_meta(serie):
     meta = read_meta()
     meta.setdefault("series", {})[serie] = dt.date.today().isoformat()
-    (DADES / "actualitzat.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_json(DADES / "actualitzat.json", meta)
 
 
 def owner_line(name, owner):
@@ -1364,10 +1387,10 @@ def save_special(name, text):
             known[r["name"]] = r["owner"]  # el d'aquesta mateixa col·lecció mana
     harem = {n for n, _ in lines(DADES / "harem.txt")}
     rows = [owner_line(n, ME if n in harem else "" if known.get(n) == ME else known.get(n, "")) for n in names]
-    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    save(path, "\n".join(rows) + "\n")
     spec = specials()
     if name not in spec:
-        (DADES / "especials.json").write_text(json.dumps(spec + [name], ensure_ascii=False, indent=1), encoding="utf-8")
+        save_json(DADES / "especials.json", spec + [name])
     touch_meta(name)
 
 
@@ -1386,7 +1409,7 @@ def update_special(name, text):
         rows.append(owner_line(n, new))
     if not hits:
         raise ValueError(t("Cap personatge de «{name}» al text enganxat. Enganxa el $imaso de la sèrie d'on surten.", name=name))
-    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    save(path, "\n".join(rows) + "\n")
     touch_meta(name)
 
 
@@ -1497,11 +1520,26 @@ def read_gender():
         return {}
 
 
-def save_gender(code, text, serie=""):
+def gender_legacy(v):
+    """Gèneres que una sèrie sense «genere-fet» (d'abans) ja té fets: els que hi tenen algú, o tots si no en queda cap sense gènere."""
+    return [c for c in GENDER_CODES if v[c][0] or not v["u"]]
+
+
+def gender_pending(stats=None):
+    """Per a cada gènere, les teves sèries de les quals encara no l'has enganxat: {"h": [...], "w": [...], "x": [...]}.
+    Una sèrie nova hi surt sola; les que ja el tenen, no (encara que hi quedin personatges sense gènere, com un objecte)."""
+    stats = gender_stats(read_series()) if stats is None else stats
+    fet = read_meta().get("genere-fet", {})
+    return {c: sorted(s for s, v in stats.items() if c not in fet.get(s, gender_legacy(v))) for c in GENDER_CODES}
+
+
+def save_gender(code, text, serie="", groups=()):
     """$imaa+osh= / $imaa+osw= / $imaa+oswh d'una o moltes sèries: desa quins personatges són homes, dones o de tots dos.
 
     Format de moltes sèries: «Kate Beckett 💞 => pep - Castle». D'una sola: com el $imaso (amb el títol i els àlies).
     Només compten les sèries que ja tens; el que es desa se suma al que ja hi havia.
+    groups: els grups de sèries de l'ordre que mostrava el tauler. Les sèries del grup de la resposta queden fetes per a aquest
+    gènere encara que no en surti cap (Forrest Gump no té cap dona): així no tornen a sortir a l'ordre.
     """
     if code not in GENDER_CODES:
         raise ValueError(t("No sé què és «{kind}».", kind=code))
@@ -1533,11 +1571,16 @@ def save_gender(code, text, serie=""):
     data = read_gender()
     for s, names in found.items():
         data.setdefault(s, {}).update(dict.fromkeys(names, code))
-    (DADES / "genere.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    meta = read_meta()  # per a «Pendent!»: quins gèneres ja has enganxat, i quants personatges quedaven sense gènere
-    meta["genere-" + code] = dt.date.today().isoformat()
-    meta["genere-u"] = sum(v["u"] for v in gender_stats(read_series()).values())
-    (DADES / "actualitzat.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_json(DADES / "genere.json", data)
+    done = set(found)
+    for g in groups:
+        if done & set(g):
+            done |= set(g) & set(normal)
+    stats, meta = gender_stats(read_series()), read_meta()  # per a «Pendent!» i l'ordre: quines sèries ja tenen aquest gènere
+    fet = meta.setdefault("genere-fet", {})
+    for s in done & set(stats):
+        fet[s] = sorted(set(fet.get(s, gender_legacy(stats[s]))) | {code})
+    save_json(DADES / "actualitzat.json", meta)
 
 
 def gender_stats(rows):
@@ -1558,7 +1601,7 @@ def gender_stats(rows):
     return out
 
 
-def save_paste(kind, serie, text, new=()):
+def save_paste(kind, serie, text, new=(), groups=()):
     """Desa el que has enganxat al tauler al fitxer de dades/ que toca. Si no s'hi troba cap nom, no toca res."""
     if kind == "harem":
         classify_harem(text)  # els que no s'han pogut llegir surten a «Sèrie dels teus personatges»
@@ -1566,7 +1609,7 @@ def save_paste(kind, serie, text, new=()):
     elif kind == "totes":
         return update_all(text, new)
     elif kind.startswith("genere-"):
-        return save_gender(kind[7:], text, serie)
+        return save_gender(kind[7:], text, serie, groups)
     elif kind == "wishlist":
         path = DADES / "wishlist.txt"
     elif kind == "serie":
@@ -1587,12 +1630,12 @@ def save_paste(kind, serie, text, new=()):
         text = drop_header(text)
     if kind == "serie" and any(HEART_ONLY.match(l.strip()) for l in text.splitlines()):
         text = merge_owners(text, old or "")
-    path.write_text(text.strip() + "\n", encoding="utf-8")
+    save(path, text.strip() + "\n")
     if not lines(path):
         if old is None:
             path.unlink()
         else:
-            path.write_text(old, encoding="utf-8")
+            save(path, old)
         raise ValueError(t("No he trobat cap nom al text enganxat. Copia el missatge de Mudae sencer."))
     if kind == "wishlist":  # el $wl marca amb ✅ els que ja són teus: s'apunta a la sèrie, i no es perd si després el treus
         mine = {r["name"] for r in read_series() if r["owner"] == ME}
@@ -1609,7 +1652,7 @@ def save_paste(kind, serie, text, new=()):
         meta.setdefault("series", {})[serie] = today
     else:
         meta[kind] = today
-    (DADES / "actualitzat.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_json(DADES / "actualitzat.json", meta)
 
 
 def classify_harem(text):
@@ -1642,8 +1685,8 @@ def classify_harem(text):
             gone = m and m.group(2).casefold() == ME.casefold() and m.group(1).strip() not in got
             new.append(f"{m.group(1).strip()} 💞 => algú" if gone else r)  # de qui és ara, ho dirà el pròxim $imaso
         if new != rows:
-            f.write_text("\n".join(new) + "\n", encoding="utf-8")
-    (DADES / "harem.txt").write_text("\n".join(got) + "\n", encoding="utf-8")  # després de les sèries, perquè sigui el més nou
+            save(f, "\n".join(new) + "\n")
+    save(DADES / "harem.txt", "\n".join(got) + "\n")  # després de les sèries, perquè sigui el més nou
     path = DADES / "series-sobrants.json"
     old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     by_name = {n: sr for sr, ns in old.items() for n in ns if sr != ALTRES}  # el que ja sabíem i ara no surt, es queda
@@ -1651,10 +1694,10 @@ def classify_harem(text):
     m = {}
     for n, sr in sorted(by_name.items(), key=lambda kv: (kv[1], kv[0])):
         m.setdefault(sr, []).append(n)
-    path.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_json(path, m)
     meta = read_meta()
     meta["harem"] = dt.date.today().isoformat()
-    (DADES / "actualitzat.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_json(DADES / "actualitzat.json", meta)
     return len(got), bad
 
 
@@ -1666,13 +1709,13 @@ def classify(name, serie):
     if name not in [n for n, _ in lines(DADES / "harem.txt")]:
         raise ValueError(t("«{name}» no és al teu harem. Revisa com està escrit.", name=name))
     path = DADES / "series-sobrants.json"
-    m = json.loads(path.read_text(encoding="utf-8"))
+    m = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     for k in list(m):
         m[k] = [n for n in m[k] if n != name]
         if not m[k]:
             del m[k]
     m.setdefault(serie, []).append(name)
-    path.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+    save_json(path, m)
 
 
 def mark_given(names, to=""):
@@ -1688,7 +1731,7 @@ def mark_given(names, to=""):
         raise ValueError(t("No són al teu harem: {names}", names=", ".join(missing)))
     kept = [raw for raw in harem.read_text(encoding="utf-8-sig").splitlines()
             if re.sub(r"^\d+\.\s+", "", raw.replace("⭐", "").strip()) not in names]
-    harem.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    save(harem, "\n".join(kept) + "\n")
     for f in (DADES / "series").glob("*.txt"):
         text = f.read_text(encoding="utf-8-sig").splitlines()
         changed = False
@@ -1698,7 +1741,7 @@ def mark_given(names, to=""):
                 text[k] = f"{m.group(1).strip()} 💞 => {to}"
                 changed = True
         if changed:
-            f.write_text("\n".join(text) + "\n", encoding="utf-8")
+            save(f, "\n".join(text) + "\n")
 
 
 def mark_received(name):
@@ -1708,15 +1751,15 @@ def mark_received(name):
         text = f.read_text(encoding="utf-8-sig").splitlines()
         for k, raw in enumerate(text):
             line = re.sub(r"^\d+\.\s+", "", raw.strip())
-            m = CLAIM.match(line)
+            m = CLAIM.match(line) or HEART_ONLY.match(line)  # «Nom 💞» (sense saber de qui) també
             if (m.group(1).strip() if m else line) == name:
                 text[k] = f"{name} 💞 => {ME}"
-                f.write_text("\n".join(text) + "\n", encoding="utf-8")
+                save(f, "\n".join(text) + "\n")
                 found = True
     if found:
         harem = DADES / "harem.txt"
         if name not in [n for n, _ in lines(harem)]:
-            harem.write_text(harem.read_text(encoding="utf-8-sig").rstrip("\n") + f"\n{name}\n", encoding="utf-8")
+            save(harem, harem.read_text(encoding="utf-8-sig").rstrip("\n") + f"\n{name}\n")
         return
     raise ValueError(t("No trobo «{name}» a cap de les teves sèries.", name=name))
 
@@ -1729,10 +1772,10 @@ def delete_series(name):
     path.unlink()
     spec = specials()
     if name in spec:
-        (DADES / "especials.json").write_text(json.dumps([s for s in spec if s != name], ensure_ascii=False, indent=1), encoding="utf-8")
+        save_json(DADES / "especials.json", [s for s in spec if s != name])
     meta = read_meta()
     if meta.get("series", {}).pop(name, None):
-        (DADES / "actualitzat.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        save_json(DADES / "actualitzat.json", meta)
 
 
 def mark_free(name):
@@ -1745,7 +1788,7 @@ def mark_free(name):
             m = CLAIM.match(line) or HEART_ONLY.match(line)
             if m and m.group(1).strip() == name:
                 text[k] = name
-                f.write_text("\n".join(text) + "\n", encoding="utf-8")
+                save(f, "\n".join(text) + "\n")
                 found = True
     if not found:
         raise ValueError(t("No trobo «{name}» a cap de les teves sèries.", name=name))
@@ -1774,7 +1817,7 @@ def configure(user, server="", lang=""):
     for f in ("harem.txt", "wishlist.txt"):
         (DADES / f).touch()
     if not (DADES / "series-sobrants.json").exists():
-        (DADES / "series-sobrants.json").write_text("{}", encoding="utf-8")
+        save(DADES / "series-sobrants.json", "{}")
     CONFIG_FILE.write_text(json.dumps({**CONFIG, "usuari": user, "idioma": LANG, **({"servidor": server.strip()} if server.strip() else {})},
                                       ensure_ascii=False, indent=1), encoding="utf-8")
     print(t("Usuari desat: {user}", user=user))
@@ -1867,7 +1910,8 @@ def do_action(action, body):
     elif action == "dressera":
         make_shortcut()
     elif action == "dades":
-        return save_paste(str(body["kind"]), str(body.get("serie") or ""), str(body["text"]), [str(n) for n in body.get("noves") or []])
+        return save_paste(str(body["kind"]), str(body.get("serie") or ""), str(body["text"]), [str(n) for n in body.get("noves") or []],
+                          [[str(s) for s in g] for g in body.get("grups") or [] if isinstance(g, list)])
     elif action == "especial":
         save_special(str(body["name"]), str(body["text"]))
     elif action == "refa":
@@ -2003,9 +2047,10 @@ def serve(port=PORT):
                 return threading.Thread(target=httpd.shutdown, daemon=True).start()
             try:
                 py = Path(sys.executable).with_name("python.exe")
-                r = subprocess.run([str(py if py.exists() else sys.executable), str(DIR / "mudae.py"), "accio", self.path.strip("/")],
-                                   input=raw, capture_output=True, text=True, encoding="utf-8",
-                                   env={**os.environ, "PYTHONIOENCODING": "utf-8"}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                with busy:  # una acció cada vegada: dues alhora (dues pestanyes, desar sol + un clic) es trepitjarien els fitxers de dades/
+                    r = subprocess.run([str(py if py.exists() else sys.executable), str(DIR / "mudae.py"), "accio", self.path.strip("/")],
+                                       input=raw, capture_output=True, text=True, encoding="utf-8",
+                                       env={**os.environ, "PYTHONIOENCODING": "utf-8"}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 err = (r.stderr.strip().splitlines() or ["Error desconegut"])[-1]
                 warn = next((l[6:] for l in r.stdout.splitlines() if l.startswith("AVIS: ")), "")
                 res = {"ok": True, "warn": warn} if r.returncode == 0 else {"ok": False, "error": err}
@@ -2020,6 +2065,7 @@ def serve(port=PORT):
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
     base = f"http://127.0.0.1:{port}"
+    busy = threading.Lock()
     last_seen = [time.monotonic()]
     httpd = None
     for _ in range(2):
