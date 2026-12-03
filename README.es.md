@@ -41,16 +41,14 @@ A partir de aquí, abre el panel con el acceso directo **Mudae** del escritorio.
 - **Intercambios y regalos:** prepara el comando `$give` y busca entre tus personajes.
 - **Mejoras:** te dice qué insignia, piso de la torre o ventaja de esferas comprar después.
 - **Pokédex:** cuenta tus Pokémon por rareza.
-- **Excel:** lo mismo en una hoja de cálculo que respeta tus notas.
+- **Cómo has avanzado:** en Colecciones, un gráfico de cómo ha crecido tu colección día a día.
 
 Más detalle, uso diario, configuración y problemas en la [guía](docs/guide.es.md).
 
 ## Conviene saber
 
 - **Sin conexión:** no se conecta a Discord ni a Mudae y no pide ninguna cuenta. Solo lee lo que pegas y lo guarda en la carpeta `dades/`.
-- **Cierra el Excel** antes de usar los botones del panel: si está abierto, no se puede guardar.
 - Los botones usan un pequeño servidor que solo escucha en tu ordenador (`127.0.0.1`). Se para solo unos minutos después de cerrar la pestaña.
-- **No borres la carpeta `lib`**: tiene lo que necesita el programa para escribir el Excel.
 
 ## Estructura del proyecto
 
@@ -59,12 +57,11 @@ Más detalle, uso diario, configuración y problemas en la [guía](docs/guide.es
 
 | Archivo | Qué hace |
 | --- | --- |
-| `mudae.py` | todo el programa, con la librería estándar de Python y openpyxl. Lee `dades/`, escribe el Excel y `dashboard.html`, y hace de servidor local. |
+| `mudae.py` | todo el programa, solo con la librería estándar de Python. Lee `dades/`, escribe `dashboard.html` y hace de servidor local. |
 | `i18n.py` | los textos en español e inglés (el catalán hace de clave). |
 | `web/` | el JavaScript y el estilo del panel, un archivo por pestaña. |
 | `oc.html` | el ayudante del `$oc`, sin dependencias. |
 | `oq.html` | el ayudante del `$oq`, sin dependencias. |
-| `lib/` | openpyxl y et_xmlfile, incluidos para que funcione sin `pip install`. |
 | `Configura.bat` / `Actualitza.bat` | la primera configuración y el acceso directo. |
 
 Pruebas:
@@ -85,12 +82,11 @@ Textos sin traducir: `python tools/textos.py`. Un `.zip` limpio para pasárselo 
 ## Datos y licencias
 
 - Código: [MIT](LICENSE).
-- Librerías incluidas: openpyxl y et_xmlfile, ambas MIT (los textos de licencia están en `lib/*.dist-info/`).
 - Proyecto de fans: no tiene relación con Mudae ni Discord, que no lo avalan; sus nombres son marcas de sus propietarios.
 
 ## Versión
 
-No hay versiones numeradas: el botón **Actualizar el panel** instala la última versión de GitHub.
+Las versiones se publican como [releases](https://github.com/Vlarac03/MudaeDashboard/releases). El botón **Actualizar el panel** instala la última, después de comprobar que lo descargado es el archivo publicado.
 
 ---
 

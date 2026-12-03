@@ -41,16 +41,14 @@ From then on, open the dashboard with the **Mudae** shortcut on your desktop.
 - **Trades and gifts:** builds the `$give` command and searches your characters.
 - **Upgrades:** tells you which badge, tower floor or sphere perk to get next.
 - **Pokédex:** counts your Pokémon by rarity.
-- **Excel:** the same data in a workbook that keeps your own notes.
+- **Progress:** in Collections, a chart of how your collection has grown day by day.
 
 More detail, daily use, settings and troubleshooting in the [guide](docs/guide.md).
 
 ## Good to know
 
 - **Offline:** it doesn't connect to Discord or Mudae and needs no account. It only reads what you paste and saves it in the `dades/` folder.
-- **Close the Excel file** before using the dashboard buttons: it can't be saved while it's open.
 - The buttons use a small server that only listens on your own computer (`127.0.0.1`). It stops by itself a couple of minutes after you close the tab.
-- **Don't delete the `lib` folder**: it has what the program needs to write the Excel file.
 
 ## Project structure
 
@@ -59,12 +57,11 @@ More detail, daily use, settings and troubleshooting in the [guide](docs/guide.m
 
 | File | What it does |
 | --- | --- |
-| `mudae.py` | the whole program, using the Python standard library and openpyxl. Reads `dades/`, writes the Excel file and `dashboard.html`, and runs the local server. |
+| `mudae.py` | the whole program, using only the Python standard library. Reads `dades/`, writes `dashboard.html` and runs the local server. |
 | `i18n.py` | Spanish and English texts (the Catalan text is the key). |
 | `web/` | the dashboard's JavaScript and style, one file per tab. |
 | `oc.html` | the `$oc` helper, with no dependencies. |
 | `oq.html` | the `$oq` helper, with no dependencies. |
-| `lib/` | openpyxl and et_xmlfile, bundled so it works without `pip install`. |
 | `Configura.bat` / `Actualitza.bat` | first-time setup and the desktop shortcut. |
 
 Tests:
@@ -85,12 +82,11 @@ Missing translations: `python tools/textos.py`. Clean zip to share (no personal 
 ## Data and licences
 
 - Code: [MIT](LICENSE).
-- Bundled libraries: openpyxl and et_xmlfile, both MIT (licence texts in `lib/*.dist-info/`).
 - Fan project: not affiliated with or endorsed by Mudae or Discord, whose names are trademarks of their owners.
 
 ## Version
 
-No numbered releases: the **Refresh dashboard** button installs the latest version from GitHub.
+Versions are published as [releases](https://github.com/Vlarac03/MudaeDashboard/releases). The **Refresh dashboard** button installs the latest one, after checking that the download matches the published file.
 
 ---
 

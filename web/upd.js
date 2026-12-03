@@ -1,5 +1,5 @@
 
-// «Posar al dia»: enganxes el que diu Mudae i el servidor ho desa a dades/ i refà l'Excel i el tauler
+// «Posar al dia»: enganxes el que diu Mudae i el servidor ho desa a dades/ i refà el tauler
 const GENPRE = { 'genere-h': '$imaa+osh= ', 'genere-w': '$imaa+osw= ', 'genere-x': '$imaa+oswh ' };
 const META = __META__, SPECIALS = __SPECIALS__, SIZES = __SIZES__, HAREM_N = __HAREM_N__, SOURCES = __SOURCES__;  // SOURCES: sèrie d'on surt una especial → [personatges, especial]
 const GENPEND = __GENPEND__;  // gènere → les teves sèries que encara no el tenen (una sèrie nova, per exemple)

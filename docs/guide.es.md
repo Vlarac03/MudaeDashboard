@@ -21,7 +21,7 @@ Vuelve al [README](../README.es.md).
 - **Intercambios y regalos**: el comando `$give` para cada jugador, y un buscador que entiende listas de series mal escritas («full metal alchimist», «Rezero»…).
 - **Poner al día**: pegas el `$mma+s` (tu harem, con la serie de cada personaje), el `$wl` o un `$imaso` y se guarda en cuanto lo pegas (una serie nueva la confirmas debajo de la casilla de arriba; una colección especial, aquí, para que la compruebes y pulses el botón). Te avisa si hace más de una semana que no pones al día el harem. Una caja de **Copia de seguridad** baja lo que el panel recuerda en el navegador (Mejoras, reloj, Pokédex…) y lo restaura, por si borras el navegador o lo cambias.
 - **Comandos de uso habitual**: por temas (tiradas, reclamar, tu colección, harén y perfil, intercambios, esferas, torre, kakera, Pokéslot…), cada grupo plegado, con un buscador («wish», «kakera»…), lo que hace cada comando y un botón de copiar.
-- **Excel**: lo mismo en una hoja de cálculo, que respeta lo que escribes en ella (prioridades, notas, estado de los intercambios).
+- **Cómo has avanzado**: en Colecciones, un gráfico de cómo ha crecido tu colección día a día.
 
 | Colecciones | Intercambios y regalos |
 |---|---|
@@ -40,13 +40,12 @@ Vuelve al [README](../README.es.md).
 |---|---|
 | `usuari` | Tu nombre en Mudae. Lo pone `Configura.bat`. |
 | `idioma` | `es`, `ca` o `en`. Para cambiarlo, vuelve a abrir `Configura.bat`. |
-| `servidor` | Opcional: sale en el título del panel y del Excel. |
+| `servidor` | Opcional: sale en el título del panel. |
 | `discord_id` | Opcional: el número que te da `$myid`, para que los comandos `$give` que copias te mencionen bien. |
 | `preferits` | Opcional: personajes que el panel te propone primero cuando se libera un hueco en la wishlist, por ejemplo `["Fawkes", "Howl"]`. |
 
 ## Si algo no va
 
-- **«Could not update»**: cierra el Excel y vuelve a abrir Mudae.
 - **Un botón dice «Sin conexión» o «Botón apagado»**: abre el panel con el acceso directo Mudae, no abriendo `dashboard.html` directamente.
 - **Windows dice «Control Inteligente de Aplicaciones ha bloqueado un archivo»** (o SmartScreen avisa) al abrir un `.bat`: borra la carpeta, haz clic derecho al ZIP → Propiedades → **Desbloquear** y vuelve a descomprimirlo (paso 2).
 - **«Python 3.12 or newer is needed»** al abrir `Configura.bat`: instala Python (paso 1) y vuelve a probar.

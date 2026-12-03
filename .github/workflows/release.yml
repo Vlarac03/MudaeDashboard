@@ -1,0 +1,27 @@
+name: Release
+
+# Push a tag like v1.0 and this publishes the release with Mudae-dashboard.zip.
+# The dashboard's «Refresh dashboard» button only installs published releases, checking the ZIP's sha256.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python unit tests
+        run: python -m unittest discover tests
+      - name: Build release ZIP
+        run: python tools/fer_zip.py
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/Mudae-dashboard.zip --title "$GITHUB_REF_NAME" --generate-notes

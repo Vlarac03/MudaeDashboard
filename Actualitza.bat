@@ -16,7 +16,7 @@ if not defined PYEXE goto setup
 if errorlevel 1 goto setup
 set "PYWEXE=%PYEXE:python.exe=pythonw.exe%"
 if not exist "%PYWEXE%" set "PYWEXE=%PYEXE%"
-rem 1) Update the Excel file and the dashboard from the dades folder
+rem 1) Update the dashboard from the dades folder
 "%PYEXE%" mudae.py
 if errorlevel 1 goto failed
 goto open
@@ -25,7 +25,7 @@ call "%~dp0Configura.bat"
 exit /b
 :failed
 echo.
-echo Could not update - is the Excel file open? The dashboard will open with the previous data.
+echo Could not update. The dashboard will open with the previous data.
 pause
 :open
 rem 2) Open the dashboard. The button server keeps running in the background, with no window.

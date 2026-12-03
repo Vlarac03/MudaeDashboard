@@ -41,16 +41,14 @@ A partir d'aquí, obre el tauler amb l'accés directe **Mudae** de l'escriptori.
 - **Intercanvis i regals:** prepara l'ordre `$give` i busca entre els teus personatges.
 - **Millores:** et diu quina insígnia, pis de la torre o avantatge d'esferes comprar després.
 - **Pokédex:** compta els teus Pokémon per raresa.
-- **Excel:** el mateix en un full de càlcul que respecta les teves notes.
+- **Com has avançat:** a Col·leccions, un gràfic de com ha crescut la teva col·lecció dia a dia.
 
 Més detall, ús diari, configuració i problemes a la [guia](docs/guide.ca.md).
 
 ## Bo de saber
 
 - **Sense connexió:** no es connecta a Discord ni a Mudae i no demana cap compte. Només llegeix el que enganxes i ho desa a la carpeta `dades/`.
-- **Tanca l'Excel** abans de fer servir els botons del tauler: si és obert, no es pot desar.
 - Els botons fan servir un petit servidor que només escolta al teu ordinador (`127.0.0.1`). S'atura sol uns minuts després de tancar la pestanya.
-- **No esborris la carpeta `lib`**: hi ha el que necessita el programa per escriure l'Excel.
 
 ## Estructura del projecte
 
@@ -59,12 +57,11 @@ Més detall, ús diari, configuració i problemes a la [guia](docs/guide.ca.md).
 
 | Fitxer | Què fa |
 | --- | --- |
-| `mudae.py` | tot el programa, amb la llibreria estàndard de Python i openpyxl. Llegeix `dades/`, escriu l'Excel i `dashboard.html`, i fa de servidor local. |
+| `mudae.py` | tot el programa, només amb la llibreria estàndard de Python. Llegeix `dades/`, escriu `dashboard.html` i fa de servidor local. |
 | `i18n.py` | els textos en castellà i anglès (el català fa de clau). |
 | `web/` | el JavaScript i l'estil del tauler, un fitxer per pestanya. |
 | `oc.html` | l'ajudant del `$oc`, sense dependències. |
 | `oq.html` | l'ajudant del `$oq`, sense dependències. |
-| `lib/` | openpyxl i et_xmlfile, inclosos perquè funcioni sense `pip install`. |
 | `Configura.bat` / `Actualitza.bat` | la primera configuració i l'accés directe. |
 
 Proves:
@@ -85,12 +82,11 @@ Textos sense traduir: `python tools/textos.py`. Un `.zip` net per passar-lo a al
 ## Dades i llicències
 
 - Codi: [MIT](LICENSE).
-- Llibreries incloses: openpyxl i et_xmlfile, totes dues MIT (els textos de llicència són a `lib/*.dist-info/`).
 - Projecte de fans: no té cap relació amb Mudae ni Discord, que no l'avalen; els seus noms són marques dels seus propietaris.
 
 ## Versió
 
-No hi ha versions numerades: el botó **Actualitzar el tauler** instal·la l'última versió de GitHub.
+Les versions es publiquen com a [releases](https://github.com/Vlarac03/MudaeDashboard/releases). El botó **Actualitzar el tauler** instal·la l'última, després de comprovar que el que ha baixat és el fitxer publicat.
 
 ---
 

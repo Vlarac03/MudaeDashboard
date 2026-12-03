@@ -21,7 +21,7 @@ Back to the [README](../README.md).
 - **Trades and gifts**: the `$give` command for each player, and a search box that understands misspelled series lists («full metal alchimist», «Rezero»…).
 - **Update**: paste your `$mma+s` (your harem, with each character's series), `$wl` or an `$imaso` and it's saved as soon as you paste it (a new series is confirmed right under the top box, where you can fix its name, without changing tab; a custom collection waits here for you to check it and click the button). It reminds you if your harem is more than a week old. A **Backup** box downloads what the dashboard remembers in your browser (Upgrades, clock, Pokédex…) and restores it, in case you clear the browser or switch.
 - **Common commands**: grouped by topic (rolls, claims, your collection, harem and profile, trades, spheres, tower, kakera, Pokéslot…), each group folded, with a search box («wish», «kakera»…), what each command does and a copy button.
-- **Excel**: the same in a spreadsheet, which keeps what you type in it (priorities, notes, trade status).
+- **Progress**: in Collections, a chart of how your collection has grown day by day.
 
 | Collections | Trades and gifts |
 |---|---|
@@ -40,13 +40,12 @@ Back to the [README](../README.md).
 |---|---|
 | `usuari` | Your Mudae name. Set by `Configura.bat`. |
 | `idioma` | `en`, `es` or `ca`. Run `Configura.bat` again to change it. |
-| `servidor` | Optional: shown in the dashboard and Excel titles. |
+| `servidor` | Optional: shown in the dashboard title. |
 | `discord_id` | Optional: the number `$myid` gives you, so the `$give` commands you copy mention you properly. |
 | `preferits` | Optional: characters the dashboard suggests first when a wishlist slot frees up, for example `["Fawkes", "Howl"]`. |
 
 ## Troubleshooting
 
-- **«Could not update»**: close the Excel file and open Mudae again.
 - **A button says «No connection» or «Button off»**: open the dashboard with the Mudae shortcut, not by opening `dashboard.html` directly.
 - **Windows says «Smart App Control blocked a file»** (or SmartScreen warns you) when opening a `.bat`: delete the folder, right-click the ZIP → Properties → **Unblock** and unzip it again (step 2).
 - **«Python 3.12 or newer is needed»** when opening `Configura.bat`: install Python (step 1) and try again.

@@ -1,4 +1,4 @@
-"""Actualitza l'Excel i el tauler de Mudae a partir del que enganxes a la carpeta dades/.
+"""Actualitza el tauler de Mudae a partir del que enganxes a la carpeta dades/.
 
 Ús: python mudae.py   (o doble clic a Actualitza.bat)
 
@@ -6,7 +6,6 @@
 - dades/harem.txt           -> el teu harem (el desa el `$mma+s` de «Posar al dia»)
 - dades/wishlist.txt        -> el teu `$wl`
 Pots enganxar-ho tal qual de Discord: les capçaleres i la numeració s'ignoren.
-El que escrius a mà a l'Excel (cel·les grogues) es conserva.
 """
 import csv
 import base64
@@ -19,15 +18,6 @@ import re
 import sys
 import time
 from pathlib import Path
-
-# openpyxl va dins de lib/: així funciona des de qualsevol entorn o directori de treball
-sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from openpyxl import Workbook, load_workbook  # noqa: E402
-from openpyxl.formatting.rule import FormulaRule
-from openpyxl.utils.indexed_list import IndexedList
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.workbook.properties import CalcProperties
-from openpyxl.worksheet.datavalidation import DataValidation
 
 DIR = Path(__file__).resolve().parent
 
@@ -58,7 +48,8 @@ def save_json(path, data):
     save(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
-XLSX = DIR / "Mudae - estrategia.xlsx"
+XLSX = DIR / "Mudae - estrategia.xlsx"  # l'Excel d'abans: només se'n llegeix el que hi havies escrit, un sol cop
+PREV = DADES / "anterior.json"  # com estava tot l'última vegada: per als avisos de canvis i les prioritats
 DASH = DIR / "dashboard.html"
 HIST = DADES / "historial.csv"
 CONFIG_FILE = DADES / "config.json"
@@ -117,7 +108,7 @@ RUTINA = [
     ("comodi", "Recarregar el poder", "$dk", "Quan no et quedi poder per a la kakera: el torna tot i dona kakera. Cada 20 h", 20),
     ("aconseguit", "Treure'l de la wishlist", "$wishremove <nom>", "I posa-hi el primer de «Per omplir» (full Wishlist)", None),
     ("aconseguit", "Posar al dia les dades", "$mma+s · $wl · $imaso <sèrie>", "Per privat i sense pàgines. Enganxa-ho a la casella d'Avui", None),
-    ("aconseguit", "Obrir el tauler", "Mudae", "Accés directe de l'escriptori: posa al dia l'Excel i obre el tauler", None),
+    ("aconseguit", "Obrir el tauler", "Mudae", "Accés directe de l'escriptori: posa al dia el tauler i l'obre", None),
     ("temps", "Intercanvis", "$trade @persona", "Full Intercanvis: a qui demanar què. Ofereix dels Sobrants", None),
     ("temps", "Kakera estalviada", "$kt", "A la pestanya Millores et diu en què gastar-la: insígnies, torre o kakeraloots", None),
 ]
@@ -260,38 +251,59 @@ def read_series():
 
 
 def old_inputs():
-    """Llegeix el que hi ha escrit a mà a l'Excel anterior, per no perdre-ho."""
-    old = {"col": {}, "col_name": {}, "trade": {}, "sob": {}}
-    if not XLSX.exists():
+    """Com estava tot l'última vegada: propietari i prioritat de cada personatge i estat dels intercanvis."""
+    old = {"col": {}, "col_name": {}, "trade": {}}
+    try:
+        m = json.loads(PREV.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return excel_inputs(old)
+    except ValueError:
         return old
+    for serie, name, owner, prio in m.get("col", []):
+        old["col"][(serie, name)] = old["col_name"][name] = {"owner": owner, "prio": prio}
+    for owner, name, status in m.get("trade", []):
+        old["trade"][(owner, name)] = status
+    return old
+
+
+def save_prev(d):
+    save(PREV, json.dumps({"col": [[r["serie"], r["name"], r["owner"], r["prio"]] for r in d["rows"]],
+                           "trade": [[x["owner"], x["name"], x["status"]] for x in d["trades"] if x["status"] != "Pendent"]},
+                          ensure_ascii=False))
+
+
+def excel_inputs(old):
+    """Un sol cop, en passar d'una versió amb Excel: les prioritats i els intercanvis que hi havies escrit.
+    shortcut: fa servir l'openpyxl que hagi quedat a lib/ (ja no ve amb el programa); sense, o amb l'Excel malmès, es comença de zero."""
     def rows(name, first):
         ws = sheet(wb, name)
         return (tuple(r) + (None,) * 7 for r in ws.iter_rows(min_row=first, values_only=True)) if ws else ()
     try:
-        wb = load_workbook(XLSX, read_only=True)  # només hi llegim el que vas escriure a mà: molt més ràpid
-        try:  # en mode de només lectura el fitxer queda obert fins a close(): si no, Windows no deixaria desar el nou
-            for r in rows("Col·lecció", 2):  # (+ None: una fila pot venir més curta si les últimes cel·les són buides)
-                if r[1]:
-                    old["col"][(r[0], r[1])] = old["col_name"][r[1]] = {"owner": r[2] or "", "prio": canon(r[4]), "notes": r[6]}
-            for r in rows("Intercanvis", 5):
-                if r[0] and r[1]:
-                    old["trade"][(r[0], r[1])] = (r[4], canon(r[5]))
-            for r in rows("Sobrants", 6):
-                if r[1]:
-                    old["sob"][r[1]] = canon(r[2])
-        finally:
-            wb.close()
-    except PermissionError:
-        raise
-    except Exception:  # Excel corrupte (BadZipFile, KeyError, XML…): es guarda com a .bak i es continua amb un de nou
-        bak, n = XLSX.with_suffix(".bak"), 1
-        while bak.exists():  # sense trepitjar un .bak anterior
-            n += 1
-            bak = XLSX.with_suffix(f".bak{n}")
-        os.replace(XLSX, bak)
-        print("AVIS: " + t("No he pogut llegir l'Excel (potser està malmès): l'he guardat com a «{bak}» i en faig un de nou.", bak=bak.name))
-        return {"col": {}, "col_name": {}, "trade": {}, "sob": {}}
+        sys.path.insert(0, str(DIR / "lib"))
+        from openpyxl import load_workbook
+        wb = load_workbook(XLSX, read_only=True)
+    except Exception:
+        return old
+    try:
+        for r in rows("Col·lecció", 2):  # (+ None: una fila pot venir més curta si les últimes cel·les són buides)
+            if r[1]:
+                old["col"][(r[0], r[1])] = old["col_name"][r[1]] = {"owner": r[2] or "", "prio": canon(r[4])}
+        for r in rows("Intercanvis", 5):
+            if r[0] and r[1]:
+                old["trade"][(r[0], r[1])] = canon(r[5])
+    except Exception:
+        pass  # un full a mitges: el que s'hagi llegit
+    finally:
+        wb.close()
     return old
+
+
+def sheet(wb, name):
+    """Full de l'Excel anterior pel seu nom en qualsevol idioma (si has canviat d'idioma, no es perd res)."""
+    for n in (name, *(STRINGS[lang].get(name, name) for lang in STRINGS)):
+        if n in wb.sheetnames:
+            return wb[n]
+    return None
 
 
 def state(owner):
@@ -305,7 +317,6 @@ def build_data():
     for r in rows:
         prev = old["col"].get((r["serie"], r["name"])) or old["col_name"].get(r["name"])  # per nom: si la sèrie s'ha reanomenat
         r["prio"] = (prev or {}).get("prio") or "Mitjana"
-        r["notes"] = (prev or {}).get("notes")
         r["state"] = state(r["owner"])
         if prev is None:
             if old["col"]:
@@ -338,15 +349,14 @@ def build_data():
         if r["name"] in seen:
             continue
         seen.add(r["name"])
-        offer, st = old["trade"].get((r["owner"], r["name"]), (None, "Pendent"))
-        trades.append({**r, "offer": offer, "status": st or "Pendent"})
+        trades.append({**r, "status": old["trade"].get((r["owner"], r["name"])) or "Pendent"})
 
     sob_file = DADES / "series-sobrants.json"
     sob_map = json.loads(sob_file.read_text(encoding="utf-8")) if sob_file.exists() else {}
     sob_serie = {n: s for s, ns in sob_map.items() for n in ns}
     mine = {r["name"] for r in rows if r["state"] == "Meu"}
     harem = [n for n, _ in lines(DADES / "harem.txt")]
-    sobrants = [{"name": h, "serie": sob_serie.get(h, ALTRES), "todo": old["sob"].get(h)} for h in harem if h not in mine]
+    sobrants = [{"name": h, "serie": sob_serie.get(h, ALTRES)} for h in harem if h not in mine]
     size = {}
     for s in sobrants:
         size[s["serie"]] = size.get(s["serie"], 0) + 1
@@ -361,191 +371,6 @@ def build_data():
     series = sorted(series.values(), key=lambda s: (-s["Meu"], s["name"]))
     return {"rows": rows, "series": series, "wishlist": wishlist, "free_alta": free_alta, "trades": trades,
             "sobrants": sobrants, "sob_size": size, "changes": changes, "harem": harem, "missing": missing}
-
-
-# ---------------------------------------------------------------- Excel
-F = "Arial"
-H_FILL, H_FONT = PatternFill("solid", fgColor="2F3B52"), Font(name=F, bold=True, color="FFFFFF")
-TITLE, BOLD = Font(name=F, bold=True, size=14), Font(name=F, bold=True)
-INPUT = PatternFill("solid", fgColor="FFF2CC")
-GREEN, RED, BLUE = (PatternFill("solid", fgColor=c) for c in ("D9EAD3", "F4CCCC", "CFE2F3"))
-WRAP = Alignment(wrap_text=True, vertical="top")
-
-
-def put(ws, row, col, value):
-    """Cel·la amb un text que ve de Discord (nom, sèrie, jugador): sempre text, mai fórmula (=, +, -, @)."""
-    cell = ws.cell(row, col, value)
-    if isinstance(value, str) and value[:1] in "=+-@":
-        cell.data_type = "s"
-    return cell
-
-
-def header(ws, row, cols):
-    for i, c in enumerate(cols, 1):
-        cell = ws.cell(row=row, column=i, value=c)
-        cell.fill, cell.font = H_FILL, H_FONT
-
-
-def widths(ws, w):
-    for col, v in w.items():
-        ws.column_dimensions[col].width = v
-
-
-def sheet(wb, name):
-    """Full de l'Excel anterior pel seu nom en qualsevol idioma (si has canviat d'idioma, no es perd res)."""
-    for n in (name, *(STRINGS[lang].get(name, name) for lang in STRINGS)):
-        if n in wb.sheetnames:
-            return wb[n]
-    return None
-
-
-def write_excel(d):
-    col = t("Col·lecció")
-    MEU, LLIURE, ALTRE, ALTA = t("Meu"), t("Lliure"), t("D'algú altre"), t("Alta")
-    q = lambda v: str(v).replace('"', '""')  # cometes dins d'una fórmula
-    options = lambda *vals: '"' + ",".join(t(v) for v in vals) + '"'
-    wb = Workbook()
-    # Arial a tot el llibre: la lletra per defecte (la 0) és la de totes les cel·les sense lletra pròpia. Abans es canviava cel·la per
-    # cel·la i era un terç del temps de desar. shortcut: _fonts és intern d'openpyxl (la versió de lib/ és fixa); si s'actualitza, mirar-ho.
-    wb._fonts = IndexedList([Font(name=F, size=11)])
-    # Resum
-    ws = wb.active
-    ws.title = t("Resum")
-    ws["A1"], ws["A1"].font = t("{title} · com vas de col·lecció", title=TITLE_TEXT), TITLE
-    ws["A2"] = t("Actualitzat el {date} amb mudae.py. Es calcula sol a partir de «{sheet}».",
-                 date=f"{dt.datetime.now():%d/%m/%Y %H:%M}", sheet=col)
-    header(ws, 4, [t("Sèrie"), t("Total"), t("Meus"), t("Lliures"), t("D'algú altre"), t("% completat")])
-    for i, s in enumerate(d["series"]):
-        r = 5 + i
-        put(ws, r, 1, s["name"])
-        ws.cell(r, 2, f"=COUNTIF('{col}'!$A:$A,A{r})")
-        for c, st in (("C", MEU), ("D", LLIURE), ("E", ALTRE)):
-            ws[f"{c}{r}"] = f"=COUNTIFS('{col}'!$A:$A,A{r},'{col}'!$D:$D,\"{q(st)}\")"
-        ws.cell(r, 6, f"=IF(B{r}=0,0,C{r}/B{r})").number_format = "0%"
-    tr = 5 + len(d["series"])
-    ws.cell(tr, 1, t("Total")).font = BOLD
-    for c in "BCDE":
-        ws[f"{c}{tr}"] = f"=SUM({c}5:{c}{tr - 1})"
-        ws[f"{c}{tr}"].font = BOLD
-    ws[f"F{tr}"] = f"=IF(B{tr}=0,0,C{tr}/B{tr})"
-    ws[f"F{tr}"].number_format, ws[f"F{tr}"].font = "0%", BOLD
-    ws.cell(tr + 2, 1, t("Per posar-ho al dia: obre el tauler (accés directe Mudae) i fes servir «Posar al dia»."))
-    widths(ws, {"A": 24, "B": 9, "C": 9, "D": 9, "E": 14, "F": 13})
-
-    # Col·lecció
-    ws = wb.create_sheet(col)
-    header(ws, 1, [t("Sèrie"), t("Personatge"), t("Propietari"), t("Estat"), t("Prioritat"), t("Què fer"), t("Notes")])
-    for i, r in enumerate(d["rows"], start=2):
-        put(ws, i, 1, r["serie"])
-        put(ws, i, 2, r["name"])
-        put(ws, i, 3, r["owner"])
-        ws.cell(i, 4, f'=IF(C{i}="","{q(LLIURE)}",IF(C{i}="{q(ME)}","{q(MEU)}","{q(ALTRE)}"))')
-        ws.cell(i, 5, t(r["prio"])).fill = INPUT
-        ws.cell(i, 6, f'=IF(D{i}="{q(MEU)}","—",IF(D{i}="{q(ALTRE)}","{q(t("Intercanvi amb "))}"&C{i},'
-                      f'IF(E{i}="{q(ALTA)}","Wishlist","{q(t("Tirades (si surt, reclama-ho)"))}")))')
-        put(ws, i, 7, r["notes"]).fill = INPUT
-    last = max(len(d["rows"]) + 1, 2)  # buit (primera vegada): openpyxl no accepta rangs com A2:G1
-    rng = f"A2:G{last}"
-    ws.conditional_formatting.add(rng, FormulaRule(formula=[f'$D2="{q(MEU)}"'], fill=GREEN))
-    ws.conditional_formatting.add(rng, FormulaRule(formula=[f'$D2="{q(ALTRE)}"'], fill=RED))
-    ws.conditional_formatting.add(rng, FormulaRule(formula=[f'AND($D2="{q(LLIURE)}",$E2="{q(ALTA)}")'], fill=BLUE))
-    dv = DataValidation(type="list", formula1=options("Alta", "Mitjana", "Baixa"), allow_blank=True)
-    ws.add_data_validation(dv)
-    dv.add(f"E2:E{last}")
-    ws.auto_filter.ref, ws.freeze_panes = f"A1:G{last}", "A2"
-    widths(ws, {"A": 20, "B": 30, "C": 32, "D": 12, "E": 10, "F": 38, "G": 36})
-
-    # Sobrants
-    ws = wb.create_sheet(t("Sobrants"))
-    ws["A1"], ws["A1"].font = t("El que tens i no col·lecciones"), TITLE
-    ws["A2"] = t("Personatges del teu harem que no són de les sèries que col·lecciones. Serveixen per oferir en "
-                 "intercanvis o, si no t'importen, per divorciar-te'n i treure'n kakera ($divorce).")
-    ws["A3"] = t("La sèrie pot tenir errors: $im <nom> et diu la de debò, i la pots corregir al tauler.")
-    header(ws, 5, [t("Sèrie"), t("Personatge"), t("Què en faig")])
-    for i, s in enumerate(d["sobrants"], start=6):
-        put(ws, i, 1, t(s["serie"]))
-        put(ws, i, 2, s["name"])
-        ws.cell(i, 3, t(s["todo"]) if s["todo"] else None).fill = INPUT
-    last = max(5 + len(d["sobrants"]), 6)
-    dv = DataValidation(type="list", formula1=options("Guardar", "Per intercanviar", "Divorciar"), allow_blank=True)
-    ws.add_data_validation(dv)
-    dv.add(f"C6:C{last}")
-    ws.auto_filter.ref, ws.freeze_panes = f"A5:C{last}", "A6"
-    widths(ws, {"A": 34, "B": 32, "C": 40})
-
-    # Wishlist
-    ws = wb.create_sheet(t("Wishlist"))
-    ws["A1"], ws["A1"].font = t("Wishlist"), TITLE
-    ws["A2"] = t("Norma: només personatges LLIURES. Si ja són d'algú, no els pots reclamar: van per intercanvi.")
-    header(ws, 4, [t("La teva wishlist ($wl)"), t("Sèrie"), t("Estat"), t("Què fer")])
-    for i, w in enumerate(d["wishlist"], start=5):
-        put(ws, i, 1, w["name"] + (" ⭐" if w["star"] else ""))
-        put(ws, i, 2, w["serie"])
-        ws.cell(i, 3, t(w["state"]))
-        put(ws, i, 4, w["todo"]).fill = GREEN if w["ok"] else RED
-    r0 = 5 + len(d["wishlist"]) + 1
-    ws.cell(r0, 1, t("Per omplir llocs lliures (lliures i de prioritat Alta, per ordre)")).font = BOLD
-    header(ws, r0 + 1, [t("Personatge"), t("Sèrie")])
-    for k, r in enumerate(d["free_alta"], start=r0 + 2):
-        put(ws, k, 1, r["name"])
-        put(ws, k, 2, r["serie"])
-    k = r0 + 3 + len(d["free_alta"])
-    ws.cell(k, 1, t("Ordres")).font = BOLD
-    for j, line in enumerate([t("Afegir: $wish <nom> (diversos: separa'ls amb $)   ·   Treure: $wishremove <nom>"),
-                              t("El desig estrella ($sw) també ocupa un lloc de la wishlist.")], start=k + 1):
-        ws.cell(j, 1, "• " + line)
-    widths(ws, {"A": 34, "B": 22, "C": 12, "D": 44})
-
-    # Intercanvis
-    ws = wb.create_sheet(t("Intercanvis"))
-    ws["A1"], ws["A1"].font = t("Intercanvis: qui té el que busques"), TITLE
-    ws["A2"] = t("Omple les cel·les grogues. Quan un intercanvi es faci, marca'l al tauler i la fila desapareixerà sola.")
-    header(ws, 4, [t("Propietari"), t("Personatge"), t("Sèrie"), t("Prioritat"), t("Què li ofereixo"), t("Estat")])
-    for i, tr_ in enumerate(d["trades"], start=5):
-        for j, v in enumerate((tr_["owner"], tr_["name"], tr_["serie"], t(tr_["prio"])), start=1):
-            put(ws, i, j, v)
-        put(ws, i, 5, tr_["offer"]).fill = INPUT
-        ws.cell(i, 6, t(tr_["status"])).fill = INPUT
-    last = 4 + len(d["trades"])
-    dv = DataValidation(type="list", formula1=options("Pendent", "Enviat", "Acceptat", "Rebutjat"), allow_blank=True)
-    ws.add_data_validation(dv)
-    dv.add(f"F5:F{max(last, 5)}")
-    ws.auto_filter.ref = f"A4:F{max(last, 5)}"
-    widths(ws, {"A": 34, "B": 28, "C": 20, "D": 10, "E": 34, "F": 12})
-
-    # Rutina (text fix)
-    ws = wb.create_sheet(t("Rutina"))
-    ws["A1"], ws["A1"].font = t("Rutina de farmeig"), TITLE
-    header(ws, 3, [t("Quan"), t("Què"), t("Ordre"), t("Per què / com")])
-    prev = None
-    for i, (grup, que, ordre, com, _torna) in enumerate(RUTINA, start=4):
-        ws.cell(i, 1, group_title(grup) if grup != prev else None).font = BOLD
-        prev = grup
-        for j, v in enumerate((t(que), cmd_text(ordre), t(com)), start=2):
-            ws.cell(i, j, v).alignment = WRAP
-    widths(ws, {"A": 30, "B": 24, "C": 24, "D": 66})
-
-    wb.calculation = CalcProperties(fullCalcOnLoad=True)  # openpyxl no desa resultats: Excel els calcula en obrir
-    # es desa a part i després es canvia: un error a mig desar no fa malbé l'Excel bo.
-    # Acaba en .xlsx: l'antivirus o OneDrive s'enduen els ".tmp" abans del canvi (FileNotFoundError).
-    tmp = XLSX.with_name(XLSX.stem + ".nou.xlsx")
-    try:
-        for intent in range(6):  # l'antivirus o l'indexador de Windows bloquegen el fitxer un instant
-            try:
-                wb.save(tmp)
-                os.replace(tmp, XLSX)
-                break
-            except (PermissionError, FileNotFoundError):
-                if intent == 5:
-                    raise
-                time.sleep(0.5)
-    except PermissionError:
-        raise RuntimeError(t("No puc desar l'Excel: el tens obert. Tanca'l i torna-ho a provar."))
-    finally:
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass  # un provisional que sobra no ha de tapar l'error de veritat
 
 
 # ---------------------------------------------------------------- historial
@@ -567,6 +392,25 @@ def update_history(d):
         tot[0] += int(r["meus"])
         tot[1] += int(r["total"])
     return sorted(totals.items())
+
+
+def hist_html(hist):
+    """Com has avançat: els teus i el total de les teves sèries, dia a dia (de historial.csv). Amb un sol dia, res."""
+    if len(hist) < 2:
+        return ""
+    W, H, top = 600, 150, max(b for _, (_, b) in hist)
+    pts = lambda k: " ".join(f"{i * W / (len(hist) - 1):.1f},{H - 2 - v[k] * (H - 4) / top:.1f}" for i, (_, v) in enumerate(hist))
+    day = lambda d: f"{d[8:10]}/{d[5:7]}/{d[:4]}"
+    (d0, (a0, _)), (d1, (a1, b1)) = hist[0], hist[-1]
+    text = t("De {a} a {b} teus des del {date}", a=a0, b=a1, date=day(d0))
+    line = 'fill="none" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"'
+    return (f'<details class="panel fold" data-fold="hist"><summary><h2>{e(t("Com has avançat"))}</h2><span class="muted">{e(text)}</span></summary>'
+            f'<div class="fold-body"><div class="legend"><span><i style="background:var(--accent)"></i>{e(t("Teus"))} · {a1}</span>'
+            f'<span><i style="background:var(--muted)"></i>{e(t("Total de les teves sèries"))} · {b1}</span></div>'
+            f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" style="width:100%;height:{H}px" role="img" aria-label="{e(text)}">'
+            f'<polyline points="{pts(1)}" stroke="var(--muted)" stroke-dasharray="4 4" {line}/>'
+            f'<polyline points="{pts(0)}" stroke="var(--accent)" {line}/></svg>'
+            f'<div class="muted" style="display:flex;justify-content:space-between;font-size:12px"><span>{day(d0)}</span><span>{day(d1)}</span></div></div></details>')
 
 
 # ---------------------------------------------------------------- tauler
@@ -1037,6 +881,7 @@ def write_dashboard(d, hist):
    <button type="button" class="tab" id="gotClear">{T_("Desmarca")}</button><span id="gotMsg" role="status"></span></div>
  </div>
 </section>
+{hist_html(hist)}
 <details class="panel fold" id="esp" data-fold="esp">
  <summary><h2>{T_("Col·lecció especial")}</h2><span class="muted" style="font-size:13px">{T_("Un grup triat per tu: per exemple, els Eevee de la Pokédex")}</span></summary>
  <div class="fold-body"><div class="give-row"><input type="text" id="espName" list="dlEsp" spellcheck="false" autocomplete="off" placeholder="{T_("Nom del grup")}" aria-label="{T_("Nom del grup")}">
@@ -1201,7 +1046,7 @@ document.addEventListener('click', async ev => {{
 const toolMsg = document.getElementById('toolMsg'), lnkBtn = document.getElementById('lnkBtn'), stopBtn = document.getElementById('stopBtn');
 const refaBtn = document.getElementById('refaBtn');
 if (location.protocol === 'file:') {{ lnkBtn.disabled = stopBtn.disabled = refaBtn.disabled = true; }}
-// Torna a fer el tauler i l'Excel, com l'Actualitza.bat, i mira si hi ha una versió nova a GitHub: si n'hi ha, pregunta i la posa
+// Torna a fer el tauler, com l'Actualitza.bat, i mira si hi ha una versió nova a GitHub: si n'hi ha, pregunta i la posa
 const wait = ms => new Promise(r => setTimeout(r, ms));
 refaBtn.onclick = async () => {{
   refaBtn.disabled = true; toolMsg.textContent = T('Actualitzant…');
@@ -1307,7 +1152,7 @@ document.addEventListener('keydown', ev => {{ if (ev.key === 'Escape' && more.op
 
 def run():
     d = build_data()
-    write_excel(d)
+    save_prev(d)
     hist = update_history(d)
     write_dashboard(d, hist)
     owned = sum(s["Meu"] for s in d["series"])
@@ -1842,16 +1687,31 @@ def make_shortcut():
         raise RuntimeError(t("No he pogut crear l'accés directe a l'escriptori."))
 
 
-REPO_ZIP = "https://github.com/Vlarac03/MudaeDashboard/archive/refs/heads/main.zip"
+RELEASE = "https://api.github.com/repos/Vlarac03/MudaeDashboard/releases/latest"
+RELEASE_ZIP = "Mudae-dashboard.zip"
 
 
 def github_files():
-    """La darrera versió de GitHub: {camí: bytes}. Mai res de dades/ ni camins que surtin de la carpeta."""
-    import io
+    """La darrera versió publicada (release) de GitHub: {camí: bytes}. Mai res de dades/ ni camins que surtin de la carpeta.
+    Només les versions publicades, no el codi a mig fer de main. Sense cap versió publicada, {} (res de nou)."""
     import urllib.request
+    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "MudaeDashboard"}), timeout=30)
+    with get(RELEASE) as r:
+        asset = next((a for a in json.load(r).get("assets", []) if a.get("name") == RELEASE_ZIP), None)
+    if not asset:
+        return {}
+    with get(asset["browser_download_url"]) as r:
+        return release_files(r.read(), asset.get("digest") or "")
+
+
+def release_files(data, digest):
+    """Comprova que el ZIP baixat és el que GitHub diu que es va publicar (la seva empremta sha256) abans de fer-ne res."""
+    import hashlib
+    import io
     import zipfile
-    with urllib.request.urlopen(REPO_ZIP, timeout=30) as r:
-        return zip_files(zipfile.ZipFile(io.BytesIO(r.read())))
+    if digest != "sha256:" + hashlib.sha256(data).hexdigest():
+        raise ValueError(t("La versió baixada no coincideix amb la publicada: no he canviat res. Torna-ho a provar més tard."))
+    return zip_files(zipfile.ZipFile(io.BytesIO(data)))
 
 
 def zip_files(z):
@@ -1915,7 +1775,7 @@ def do_action(action, body):
     elif action == "especial":
         save_special(str(body["name"]), str(body["text"]))
     elif action == "refa":
-        pass  # només tornar a fer el tauler i l'Excel (main() ho fa després de cada acció)
+        pass  # només tornar a fer el tauler (main() ho fa després de cada acció)
     elif action == "novetats":  # «Actualitzar el tauler»: quants fitxers han canviat a GitHub ("" si cap); el tauler es refà igualment
         if (DIR / ".git").exists():  # repositori git local: git pull sense barrejar res (--ff-only), i si ha baixat codi, el tauler es refà amb el nou
             import subprocess
@@ -1931,7 +1791,7 @@ def do_action(action, body):
         except OSError:
             return ""  # sense connexió a internet, es tracta com si no hi hagués novetats
         return str(n) if n else ""
-    elif action == "actualitza":  # posa la versió de GitHub; dades/ no es toca mai, i no s'esborra res
+    elif action == "actualitza":  # posa la darrera versió publicada; dades/ no es toca mai, i no s'esborra res
         if (DIR / ".git").exists():
             raise ValueError(t("Aquesta carpeta és una còpia de git: posa-la al dia amb git pull."))
         files = github_files()
@@ -1939,7 +1799,7 @@ def do_action(action, body):
             (DIR / p).parent.mkdir(parents=True, exist_ok=True)
             (DIR / p).write_bytes(files[p])
         import subprocess
-        # aquest procés encara té el codi vell carregat: el tauler i l'Excel els fa el nou
+        # aquest procés encara té el codi vell carregat: el tauler el fa el nou
         raise SystemExit(subprocess.run([sys.executable, str(DIR / "mudae.py")]).returncode)
     else:
         raise ValueError(t("No sé fer «{action}».", action=action))
@@ -2025,7 +1885,7 @@ def serve(port=PORT):
             if path == "/ping":  # el tauler obert (cada 20 s), o un servidor nou, pregunta si n'hi ha un
                 tauler = DIR / "dashboard.html"  # d: quan es va refer el tauler, perquè una pestanya vella ho sàpiga
                 return self.reply({"ok": True, "v": VERSION, "d": str(tauler.stat().st_mtime_ns) if tauler.exists() else ""}, cors=True)
-            if path not in PUBLIC:  # res de dades/, l'Excel ni el codi: només el tauler i l'ajudant
+            if path not in PUBLIC:  # res de dades/ ni el codi: només el tauler i l'ajudant
                 return self.send_error(404)
             super().do_GET()
 

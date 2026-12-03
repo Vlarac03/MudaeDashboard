@@ -16,13 +16,14 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.old = (mudae.DADES, mudae.ME, mudae.LANG)
-        mudae.DADES, mudae.ME, mudae.LANG = self.tmp, "jo", "ca"  # els missatges d'algunes proves surten en català
+        self.old = (mudae.DADES, mudae.ME, mudae.LANG, mudae.PREV, mudae.XLSX)
+        mudae.DADES, mudae.ME, mudae.LANG = self.tmp, "jo", "ca"
+        mudae.PREV, mudae.XLSX = self.tmp / "anterior.json", self.tmp / "no-hi-es.xlsx"  # mai les dades de debò  # els missatges d'algunes proves surten en català
         (self.tmp / "series").mkdir()
         (self.tmp / "series-sobrants.json").write_text("{}", encoding="utf-8")
 
     def tearDown(self):
-        mudae.DADES, mudae.ME, mudae.LANG = self.old
+        mudae.DADES, mudae.ME, mudae.LANG, mudae.PREV, mudae.XLSX = self.old
         shutil.rmtree(self.tmp, onexc=lambda f, p, _: (os.chmod(p, 0o700), f(p)))
 
     def write(self, rel, text):
@@ -325,12 +326,6 @@ class Idiomes(unittest.TestCase):
 
 
 class Seguretat(unittest.TestCase):
-    def test_excel_no_executa_noms_com_a_formules(self):
-        from openpyxl import Workbook
-        ws = Workbook().active
-        self.assertEqual(mudae.put(ws, 1, 1, "=HYPERLINK(\"http://x\")").data_type, "s")
-        self.assertEqual(mudae.put(ws, 2, 1, "Harry Potter").data_type, "s")
-
     def test_servidor_nomes_serveix_el_tauler_i_a_127(self):
         import threading
         import urllib.error
@@ -412,6 +407,19 @@ class Seguretat(unittest.TestCase):
         self.assertEqual(sorted(files), ["Actualitza.bat", "lib/x.py", "mudae.py", "web/x.js"])
         self.assertEqual(files["Actualitza.bat"], b"@echo off\r\necho hola\r\n")  # cmd vol CRLF
 
+    def test_actualitzar_nomes_amb_l_empremta_bona(self):
+        import hashlib
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("Mudae/mudae.py", "x")
+        data = buf.getvalue()
+        self.assertEqual(sorted(mudae.release_files(data, "sha256:" + hashlib.sha256(data).hexdigest())), ["mudae.py"])
+        for dolent in ("", "sha256:" + "0" * 64, "sha256:" + hashlib.sha256(data + b"!").hexdigest()):
+            with self.assertRaises(ValueError):
+                mudae.release_files(data, dolent)
+
 
 class GitPull(Base):
     """El botó «Actualitzar el tauler» a una còpia de git: no es bloqueja per salts de línia, i diu quin fitxer és teu si és un canvi de debò."""
@@ -458,21 +466,24 @@ class GitPull(Base):
         self.assertEqual((self.clone / "a.txt").read_bytes(), b"u\nMEU\n")  # no s'ha tocat res del que és teu
 
 
-class Excel(Base):
-    def test_excel_malmes_es_guarda_com_a_bak_i_es_continua(self):
-        old = (mudae.XLSX, mudae.DASH, mudae.HIST)
-        mudae.XLSX, mudae.DASH, mudae.HIST = self.tmp / "e.xlsx", self.tmp / "d.html", self.tmp / "h.csv"
-        try:
-            mudae.XLSX.write_bytes(b"no soc un zip")
-            (self.tmp / "e.bak").write_bytes(b"bak anterior")
-            self.write("series/ABBA.txt", "Agnetha\nBenny\n")
-            mudae.write_excel(mudae.build_data())
-            self.assertEqual((self.tmp / "e.bak").read_bytes(), b"bak anterior")  # no es trepitja
-            self.assertEqual((self.tmp / "e.bak2").read_bytes(), b"no soc un zip")
-            self.assertFalse((self.tmp / "e.tmp").exists())
-            mudae.old_inputs()  # l'Excel nou ja es pot llegir
-        finally:
-            mudae.XLSX, mudae.DASH, mudae.HIST = old
+class Anterior(Base):
+    """dades/anterior.json: com estava tot l'última vegada (abans ho guardava l'Excel)."""
+
+    def test_avisa_dels_canvis_i_conserva_la_prioritat(self):
+        self.write("series/ABBA.txt", "Agnetha\nBenny\n")
+        d = mudae.build_data()
+        self.assertEqual(d["changes"], [])  # la primera vegada no hi ha res a comparar
+        d["rows"][0]["prio"] = "Alta"
+        mudae.save_prev(d)
+        self.write("series/ABBA.txt", "Agnetha 💞 => pep\nBenny\nBjörn\n")
+        d = mudae.build_data()
+        self.assertEqual([(k, r["name"], prev) for k, r, prev in d["changes"]], [("canvi", "Agnetha", ""), ("nou", "Björn", "")])
+        self.assertEqual(d["rows"][0]["prio"], "Alta")
+
+    def test_un_anterior_malmes_no_peta(self):
+        self.write("anterior.json", "{trencat")
+        self.write("series/ABBA.txt", "Agnetha\n")
+        self.assertEqual(mudae.build_data()["changes"], [])
 
 
 class Genere(Base):

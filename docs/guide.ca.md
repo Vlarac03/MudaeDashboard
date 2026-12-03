@@ -21,7 +21,7 @@ Torna al [README](../README.ca.md).
 - **Intercanvis i regals**: l'ordre `$give` per a cada jugador, i un cercador que entén llistes de sèries mal escrites («full metal alchimist», «Rezero»…).
 - **Posar al dia**: enganxes el `$mma+s` (el teu harem, amb la sèrie de cada personatge), el `$wl` o un `$imaso` i es desa així que l'enganxes (una sèrie nova la confirmes sota la casella de dalt; una col·lecció especial, aquí, perquè la comprovis i cliquis el botó). T'avisa si fa més d'una setmana que no poses al dia el harem. Una caixa de **Còpia de seguretat** baixa el que el tauler recorda al navegador (Millores, rellotge, Pokédex…) i ho restaura, per si esborres el navegador o en canvies.
 - **Ordres d'ús habitual**: per temes (tirades, reclamar, la teva col·lecció, harem i perfil, intercanvis, esferes, torre, kakera, Pokéslot…), cada grup plegat, amb un cercador («wish», «kakera»…), el que fa cada ordre i un botó de copiar.
-- **Excel**: el mateix en un full de càlcul, que respecta el que hi escrius (prioritats, notes, estat dels intercanvis).
+- **Com has avançat**: a Col·leccions, un gràfic de com ha crescut la teva col·lecció dia a dia.
 
 | Col·leccions | Intercanvis i regals |
 |---|---|
@@ -40,13 +40,12 @@ Torna al [README](../README.ca.md).
 |---|---|
 | `usuari` | El teu nom a Mudae. El posa `Configura.bat`. |
 | `idioma` | `ca`, `es` o `en`. Per canviar-lo, torna a obrir `Configura.bat`. |
-| `servidor` | Opcional: surt al títol del tauler i de l'Excel. |
+| `servidor` | Opcional: surt al títol del tauler. |
 | `discord_id` | Opcional: el número que et dona `$myid`, perquè les ordres `$give` que copies et mencionin bé. |
 | `preferits` | Opcional: personatges que el tauler et proposa primer quan s'allibera un lloc a la wishlist, per exemple `["Fawkes", "Howl"]`. |
 
 ## Si alguna cosa no va
 
-- **«Could not update»**: tanca l'Excel i torna a obrir Mudae.
 - **Un botó diu «Sense connexió» o «Botó apagat»**: obre el tauler amb l'accés directe Mudae, no obrint `dashboard.html` directament.
 - **Windows diu «Control intel·ligent d'aplicacions ha bloquejat un fitxer»** (o SmartScreen avisa) en obrir un `.bat`: esborra la carpeta, clic dret al ZIP → Propietats → **Desbloqueja** i torna'l a descomprimir (pas 2).
 - **«Python 3.12 or newer is needed»** en obrir `Configura.bat`: instal·la Python (pas 1) i torna-ho a provar.
