@@ -16,13 +16,14 @@ const label = s => s === ALTRES ? T(ALTRES) : s === BYNAME ? T('Per nom') : s;
 const parts = s => [s, ...s.split(/[\/()~:]/)].map(norm).filter(p => p.length >= 2);
 function matches(term, serie) {
   const t = norm(term); if (t.length < 3 || serie === ALTRES) return false;
-  return parts(serie).some(p => p.includes(t) || (p.length >= 5 && t.includes(p)) || lev(t, p) <= Math.max(1, Math.floor(p.length * 0.2)));
+  // una línia és una sèrie sencera: res de trossos ("Castle Crashers" no és "Castle"), només faltes petites
+  return parts(serie).some(p => lev(t, p) <= Math.floor(p.length * 0.2));
 }
 const off = new Set();  // sèries desmarcades; les teves col·leccions comencen desmarcades
 const isOff = s => COLLS.has(s) ? !off.has('+' + s) : off.has(s);
 let lastChosen = [], lastWho = '';
 function render() {
-  const terms = q.value.split('\n').map(t => t.trim()).filter(Boolean);  // només per línies: hi ha noms amb / i comes
+  const terms = q.value.split(/\n|\$/).map(t => t.trim()).filter(Boolean);  // per línies o el $ de Mudae: hi ha noms amb / i comes
   if (!terms.length) {
     const counts = SERIES.map(s => [s, MINE.filter(c => c.s === s).length]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     out.innerHTML = `<details class="fold" data-fold="mine-series"${foldOpen('mine-series') ? ' open' : ''}><summary><h3 class="og-h">`
