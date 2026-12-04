@@ -19,6 +19,9 @@ function matches(term, serie) {
   // una línia és una sèrie sencera: res de trossos ("Castle Crashers" no és "Castle"), només faltes petites
   return parts(serie).some(p => lev(t, p) <= Math.floor(p.length * 0.2));
 }
+// un nom: paraules senceres seguides («Hermione» → «Hermione Granger»), mai un tros («GATE» no és «Gates»: aniria al $give)
+const words = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+function byWords(term, name) { const a = words(term), b = words(name); return a.length > 0 && b.some((_, i) => a.every((w, j) => b[i + j] === w)); }
 const off = new Set();  // sèries desmarcades; les teves col·leccions comencen desmarcades
 const isOff = s => COLLS.has(s) ? !off.has('+' + s) : off.has(s);
 let lastChosen = [], lastWho = '';
@@ -35,7 +38,7 @@ function render() {
   for (const t of terms) {
     const ss = SERIES.filter(s => matches(t, s));
     ss.forEach(s => groups.set(s, MINE.filter(c => c.s === s)));
-    const names = ss.length || norm(t).length < 3 ? [] : MINE.filter(c => norm(c.n).includes(norm(t)));
+    const names = ss.length || norm(t).length < 3 ? [] : MINE.filter(c => byWords(t, c.n));
     names.forEach(c => byName.includes(c) || byName.push(c));
     if (!ss.length && !names.length) missing.push(t);
   }

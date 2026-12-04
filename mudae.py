@@ -229,8 +229,12 @@ def parse_owners(text):
 def read_series():
     rows = []
     spec = set(specials())
-    hp = DADES / "harem.txt"
+    hp, sp = DADES / "harem.txt", DADES / "series-sobrants.json"
     harem, ht = {n for n, _ in lines(hp)}, hp.stat().st_mtime if hp.exists() else 0
+    try:  # la sèrie de cada personatge del harem (del $mma+s): un altre «Link» d'una altra sèrie no és el teu
+        h_serie = {n: s.casefold() for s, ns in json.loads(sp.read_text(encoding="utf-8")).items() if s != ALTRES for n in ns}
+    except (OSError, ValueError):
+        h_serie = {}
     for f in sorted((DADES / "series").glob("*.txt")):
         seen, serie = {}, f.stem.translate(FROM_FILE)
         fresh = ht >= f.stat().st_mtime  # harem més nou que la sèrie: hi mana ell (has reclamat algú i no has tornat a fer el $imaso)
@@ -240,7 +244,10 @@ def read_series():
             name, owner = (m.group(1).strip(), m.group(2)) if m else (h.group(1).strip(), "algú") if h else (line, "")
             if owner.casefold() == ME.casefold():  # Mudae escriu els noms en minúscula («pep»), tu pots haver posat «Pep»
                 owner = ME
-            if name in harem and (serie in spec or fresh):  # a les especials, sempre (no hi ha cap $imaso que ho digui)
+            # el harem et diu que el teu és d'una altra sèrie i aquest és d'un altre jugador: és un altre amb el mateix nom.
+            # shortcut: un de lliure amb el mateix nom encara surt com a teu; no es pot saber sense el $imaso (TBBT porta els de Young Sheldon)
+            other = owner not in ("", "algú", ME) and h_serie.get(name, serie.casefold()) != serie.casefold()
+            if name in harem and (serie in spec or fresh and not other):  # a les especials, sempre (no hi ha cap $imaso que ho digui)
                 owner = ME
             if name not in seen:
                 seen[name] = len(rows)
@@ -1276,12 +1283,20 @@ def update_all(text, new=()):
                         key=len, reverse=True)
     # «Pers. sin serie principal en este paquete»: Mudae hi posa una altra sèrie («Meemaw - Young Sheldon»), però ja és a la teva
     name_of = lambda body: re.split(r"\s*(?:💞|=>)", body)[0].strip().casefold()
-    member = {n.casefold(): s for s in files if s not in spec for n in parse_owners(files[s].read_text(encoding="utf-8-sig"))}
+    member = {}  # nom -> les teves sèries que el tenen (Hiccup: How To Train Your Dragon i la 2)
+    for s in files:
+        if s not in spec:
+            for n in parse_owners(files[s].read_text(encoding="utf-8-sig")):
+                member.setdefault(n.casefold(), []).append(s)
     srcs = special_sources()
     src = {s.casefold(): s for d in srcs.values() for s in d}  # «Howl's Moving Castle»: només hi compten els de l'especial
     count, other = {}, 0
     rows = text.splitlines()
     title = next((r for r in rows[:6] if IMASO_TITLE.match(r.strip())), None)
+    # les sèries d'aquesta resposta (el títol, «Castle + Pingu   3/7»): els de «sin serie principal» compten per a una d'aquestes,
+    # no per a la sèrie que diu la línia, que és d'un altre grup i semblaria que li falten personatges
+    here = {p.strip().casefold() for p in re.sub(r"^\d+\.\s+|\s+\d+\s*/\s*\d+$", "", title.strip()).split(" + ")} if title else set()
+    owner_of = lambda k: next((s for s in member.get(k, []) if not here or s.casefold() in here), None)
     got, extra, real, lost, renamed = {}, [], {}, [], []
     foot = False  # a partir de «Pers. sin serie principal en este paquete:», personatges d'altres sèries
     for raw in rows:
@@ -1292,13 +1307,13 @@ def update_all(text, new=()):
         tail = low.rsplit(" - ", 1)[1].strip() if " - " in line else ""
         if tail in src and not foot:
             count[src[tail]] = count.get(src[tail], 0) + 1
-        s = next((s for s in normal if low.endswith(" - " + s.casefold())), None)
+        s = None if foot else next((s for s in normal if low.endswith(" - " + s.casefold())), None)
         if s:
             if s in new:  # el nom com el diu Mudae, no com l'has escrit
                 real.setdefault(s, line[-len(s):])
             got.setdefault(s, []).append(line[:-len(s) - 3].strip())  # el que queda és una línia del $imaso de sempre
-        elif " - " in line and (body := line.rsplit(" - ", 1)[0].strip()) and name_of(body) in member:
-            got.setdefault(member[name_of(body)], []).append(body)
+        elif " - " in line and (body := line.rsplit(" - ", 1)[0].strip()) and (ms := owner_of(name_of(body))):
+            got.setdefault(ms, []).append(body)
         elif " - " in line and any(low.startswith(n + " ") for n in spec_names):
             extra.append(line.rsplit(" - ", 1)[0].strip())
         elif tail in src:  # de la sèrie d'on surt una especial, però no és de l'especial
@@ -1906,7 +1921,10 @@ def serve(port=PORT):
                 size = -1  # absent o no numèric
             if size < 0 or size > MAX_POST:
                 return self.send_error(413 if size > MAX_POST else 400)
-            raw = self.rfile.read(size).decode("utf-8")
+            try:
+                raw = self.rfile.read(size).decode("utf-8")
+            except UnicodeDecodeError:
+                return self.send_error(400)
             if self.path == "/quit":  # un servidor més nou vol el port
                 self.reply({"ok": True})
                 return threading.Thread(target=httpd.shutdown, daemon=True).start()

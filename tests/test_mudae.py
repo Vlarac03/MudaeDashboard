@@ -234,6 +234,24 @@ class Desar(Base):
         self.assertIn("Code Lyoko", warn)
         self.assertIn("Kaito Kuroba", warn)
 
+    def test_sin_serie_principal_compta_per_a_la_serie_del_grup(self):  # Hiccup surt a la 2 amb la sèrie de la 1, d'un altre grup
+        self.write("series/How To Train Your Dragon.txt", "Hiccup\nAstrid\nStoick\n")
+        self.write("series/How To Train Your Dragon 2.txt", "Hiccup\nValka\n")
+        paste = ("How To Train Your Dragon 2 1/2\n\nValka 💞 => jo - How To Train Your Dragon 2\n\n"
+                 "Pers. sin serie principal en este paquete:\n\nHiccup - How To Train Your Dragon\n")
+        self.assertEqual(mudae.save_paste("totes", "", paste), "")  # cap «No he tocat How To Train Your Dragon (1 de 3)»
+        got = {(r["serie"], r["name"]): r["owner"] for r in mudae.read_series()}
+        self.assertEqual(got[("How To Train Your Dragon 2", "Valka")], "jo")
+        self.assertEqual(got[("How To Train Your Dragon", "Astrid")], "")
+
+    def test_mateix_nom_en_una_altra_serie(self):  # el teu Link és de Zelda: el Link d'una col·lecció teva que és d'un altre no és teu
+        self.write("series/A.txt", "Link 💞 => pep\n")
+        self.write("series/HP.txt", "Hedwig 💞 => pep\n")
+        mudae.save_paste("harem", "", "Link - The Legend of Zelda\nHedwig - HP\n")
+        got = {(r["serie"], r["name"]): r["owner"] for r in mudae.read_series()}
+        self.assertEqual(got[("A", "Link")], "pep")
+        self.assertEqual(got[("HP", "Hedwig")], "jo")  # el de la mateixa sèrie, sí (l'has aconseguit de pep)
+
     def test_pagina_no_es_un_personatge(self):  # una llista paginada en castellà o català
         self.write("wishlist.txt", "Hedwig\nPágina 1/2\nPàgina 2 / 2\nPage 1/2\n")
         self.assertEqual([n for n, _ in mudae.lines(self.tmp / "wishlist.txt")], ["Hedwig"])
@@ -390,6 +408,10 @@ class Seguretat(unittest.TestCase):
         self.assertEqual(post("-5"), 400)
         self.assertEqual(post("abc"), 400)
         self.assertEqual(post(str(mudae.MAX_POST + 1)), 413)
+        bad = urllib.request.Request(base + "/esborra", data=b'{"name": "\xff"}', headers={"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as cm:  # text mal codificat: un error, no la connexió tallada
+            urllib.request.urlopen(bad, timeout=3)
+        self.assertEqual(cm.exception.code, 400)
         quit_req = urllib.request.Request(base + "/quit", data=b"{}", headers={"Content-Type": "application/json"})
         urllib.request.urlopen(quit_req, timeout=3)
 

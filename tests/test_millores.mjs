@@ -186,7 +186,7 @@ assert.equal(towerGuess({ f: [8], ktCost: 300000 }), null);  // fora de 5.000-50
 assert.equal(towerGuess({ f: [1, 2], ktCost: 40000 }), null);  // 40.000 / 3 no és exacte: el $kt és d'abans dels pisos marcats
 // «Posar al dia» endevina què has enganxat
 const upd = readFileSync(new URL('../web/upd.js', import.meta.url), 'utf8');
-const detect = new Function(upd.match(/function detect[\s\S]*?\n}\n/)[0] + 'return detect;')();
+const detect = new Function('GENPEND', 'genCode', upd.slice(upd.indexOf('const pasteLines'), upd.indexOf('function syncUpd')) + 'return detect;')({}, () => '');
 assert.deepEqual(detect("jo's Wishlist - 2/15\nSnape\n"), { kind: 'wishlist' });
 assert.deepEqual(detect('Castle + Pingu   3/7\n(bundle)\nKate Beckett  💞 => jo - Castle\nKevin Ryan - Castle\nPingu - Pingu\n'), { kind: 'totes' });
 assert.deepEqual(detect('Kate Beckett - Castle\nPingu - Pingu\n'), { kind: 'harem' });

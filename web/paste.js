@@ -48,8 +48,9 @@ function pasteOne(text, area = tuText, msg = tuMsg) {  // area i msg: la casella
     return;
   }
   txt.value = text;
-  // has triat un gènere a «Posar al dia» (o des de «Pendent!»): la resposta del $imaa+osh= sembla «Totes les sèries» o el harem
-  if (genCode() && ['totes', 'harem', 'serie'].includes(detect(text).kind)) {
+  // has triat un gènere a «Posar al dia» (o des de «Pendent!»): la resposta del $imaa+osh= sembla «Totes les sèries» o el harem.
+  // Només si el títol porta sèries que encara no tenen aquell gènere: si no, és una resposta normal (el gènere s'havia quedat triat)
+  if (genCode() && genReply(text) && ['totes', 'harem', 'serie'].includes(detect(text).kind)) {
     syncUpd();
     if (!updBtn.disabled) {
       area.value = ''; updSaving = updBtn.onclick();

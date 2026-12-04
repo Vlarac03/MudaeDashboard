@@ -26,6 +26,7 @@ jobs:
           node tests/test_oq.mjs
           node tests/test_rutina.mjs
           node tests/test_millores.mjs
+          node tests/test_paste.mjs
       - name: Build release ZIP
         run: python tools/fer_zip.py
       - name: Browser tests

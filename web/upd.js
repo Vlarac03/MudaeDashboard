@@ -38,13 +38,21 @@ function groups(gen) {
   }
   return out.concat(gs.filter(g => g.length));
 }
+// Les sèries del títol d'un $imaa+os («Castle + Pingu   3/7» → ['castle', 'pingu']), o [] si no en té
+const pasteLines = text => text.split(/\r?\n/).map(l => l.replace(/^\d+\.\s+/, '').trim()).filter(Boolean);
+const titleOf = ls => ls.slice(0, 6).map(l => l.match(/^(.*\S)\s+\d+\s*\/\s*\d+$/)).find(Boolean);
+function titleParts(text) { const t = titleOf(pasteLines(text)); return t ? t[1].toLowerCase().split(' + ').map(s => s.trim()) : []; }
+// La resposta d'un gènere només porta sèries que encara no el tenen: si el títol en porta d'altres, és una resposta normal
+const genReply = text => { const p = titleParts(text), pend = (GENPEND[genCode()] || []).map(s => s.toLowerCase()); return p.length > 0 && p.every(s => pend.includes(s)); };
 // Què has enganxat, mirant el text: la wishlist, moltes sèries o el harem («Nom - Sèrie»), o una sèrie (títol «Sèrie 12/34»)
 function detect(text) {
-  const ls = text.split(/\r?\n/).map(l => l.replace(/^\d+\.\s+/, '').trim()).filter(Boolean);
+  const ls = pasteLines(text);
   if (ls.slice(0, 4).some(l => /wishlist/i.test(l))) return { kind: 'wishlist' };
-  const title = ls.slice(0, 6).map(l => l.match(/^(.*\S)\s+\d+\s*\/\s*\d+$/)).find(Boolean);
-  // el $imaa+os d'una sola sèrie: el títol («Castle 3/8») és la sèrie del final de les línies («Kevin Ryan - Castle»)
-  if (title && ls.some(l => / - /.test(l) && l.split(' - ').pop().trim().toLowerCase() === title[1].toLowerCase())) return { kind: 'serie', serie: title[1] };
+  const title = titleOf(ls), parts = titleParts(text);
+  // el $imaa+os: el títol («Castle 3/8», «Pingu + ABBA 0/9») porta les sèries del final de les línies («Kevin Ryan - Castle»).
+  // Amb una, és una sèrie; amb més, totes, encara que no hi hagi cap «=>» (ningú no en té cap): no és el harem
+  if (ls.some(l => / - /.test(l) && parts.includes(l.split(' - ').pop().trim().toLowerCase())))
+    return parts.length === 1 ? { kind: 'serie', serie: title[1] } : { kind: 'totes' };
   if (ls.filter(l => / - /.test(l)).length > ls.length / 2) return { kind: ls.some(l => /=>.* - /.test(l)) ? 'totes' : 'harem' };
   return title ? { kind: 'serie', serie: title[1] } : {};
 }
