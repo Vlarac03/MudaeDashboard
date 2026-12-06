@@ -194,7 +194,7 @@ assert.deepEqual(detect('1. Harry Potter 2/4\n\nHP\n\nDobby  💞 => pep\nWinky\
 assert.deepEqual(detect('Hola'), {});
 
 // Pokédex: mostra de $pd sumrare amb el recompte per raresa en un sol missatge
-const pdJs = readFileSync(new URL('../web/pd.js', import.meta.url), 'utf8');
+const pdJs = readFileSync(new URL('../web/pd.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const pdSumrare = new Function([pdJs.match(/const pdNum[^\n]*/)[0], pdJs.match(/function pdSumrare[\s\S]*?\n}\n/)[0]].join('\n') + 'return pdSumrare;')();
 assert.deepEqual(pdSumrare('vlarac\n\n5 (1/90)\n\n4 (1/165)\n\n3 (8/337)\n\n2 (15/225)\n\n1 (75/177)\n100 / 1.025'),
   { rare: { 1: [75, 177], 2: [15, 225], 3: [8, 337], 4: [1, 165], 5: [1, 90] }, have: 100, total: 1025 });
@@ -204,6 +204,38 @@ assert.deepEqual(pdSumrare('Mudae\nAPP\n — 12:33\n\nvlarac\n\n5🌟 (1/90)\n\n
 // mostra amb «Paradox» i emojis en format de codi
 assert.deepEqual(pdSumrare('ggezw\n\nParadox:sunny: (1/20)\n\n4:sunny: (11/165)\n\n3:sunny: (21/337)\n\n2☀️ (58/225)\n\n1<:pdstar:123456789> (150/177)\n241 / 1.025'),
   { rare: { P: [1, 20], 4: [11, 165], 3: [21, 337], 2: [58, 225], 1: [150, 177] }, have: 241, total: 1025 });
+// mostra amb shinies (:shinySparkles:): les línies shiny no sobreescriuen les normals
+assert.deepEqual(pdSumrare('player1\n\n5🌟 (1/90)\n\n4🌟 (4/165)\n\n3🌟 (16/337)\n\n2🌟 (46/225)\n\n1🌟 (143/177)\n\n1:shinySparkles: (1/177)\nImagen\n210 / 1.025'),
+  { rare: { 1: [143, 177], 2: [46, 225], 3: [16, 337], 4: [4, 165], 5: [1, 90] }, shiny: { 1: [1, 177] }, have: 210, total: 1025 });
+assert.deepEqual(pdSumrare('player2\n\nParadox🌟 (1/20)\n\n4🌟 (17/165)\n\n3🌟 (44/337)\n\n2🌟 (97/225)\n\n1🌟 (170/177)\n\n4:shinySparkles: (1/165)\n\n3:shinySparkles: (1/337)\n\n1:shinySparkles: (2/177)\nImagen\n331 / 1.025'),
+  { rare: { P: [1, 20], 4: [17, 165], 3: [44, 337], 2: [97, 225], 1: [170, 177] }, shiny: { 4: [1, 165], 3: [1, 337], 1: [2, 177] }, have: 331, total: 1025 });
+// totes les rareses en shiny (incloent UB i Paradox) i rareses amb shiny sense normal previ
+assert.deepEqual(pdSumrare('Paradox:shinySparkles: (1/20)\nUB:shinySparkles: (1/11)\nUltra Beast✨ (2/11)\n5<:shinySparkles:123456> (1/90)\n2✨ (3/225)\n1🌟 (10/177)\n15 / 1.025'),
+  { rare: { 1: [10, 177] }, shiny: { P: [1, 20], U: [2, 11], 5: [1, 90], 2: [3, 225] }, have: 15, total: 1025 });
+// sense emojis: la segona aparició d'una mateixa raresa passa a shiny
+assert.deepEqual(pdSumrare('1 (143/177)\n1 (1/177)\n144 / 1.025'),
+  { rare: { 1: [143, 177] }, shiny: { 1: [1, 177] }, have: 144, total: 1025 });
+// una sola línia de raresa amb total >= 1000 també es llegeix
+assert.deepEqual(pdSumrare('1🌟 (1/177)\n1 / 1.025'),
+  { rare: { 1: [1, 177] }, have: 1, total: 1025 });
+// ordre i dibuix de la Pokédex (normals primer, shinies a sota, <1% quan n'hi ha >0 però arrodoneix a 0)
+const pdEls = { pdHead: { textContent: '' }, pdSum: { innerHTML: '' } };
+const pdCtx = {
+  T: (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, v) => p[v]),
+  fmtK: n => String(n),
+  esc: s => String(s).replace(/</g, '&lt;'),
+  noEmoji: s => s,
+  document: { getElementById: id => pdEls[id] },
+  localStorage: { getItem: () => null, setItem: () => {} },
+};
+new Function(...Object.keys(pdCtx), pdJs)(...Object.values(pdCtx));
+const [pdSort, pdDrawCheck] = new Function(...Object.keys(pdCtx), pdJs + '\nreturn [pdSort, (d) => { PDS = d; pdDraw(); }];')(...Object.values(pdCtx));
+assert.deepEqual(pdSort(['P', '4', 'U', '1', 'Mítico', '5', '2', '3', '6']), ['1', '2', '3', '4', '5', '6', 'U', 'P', 'Mítico']);
+pdDrawCheck(pdSumrare('Paradox🌟 (1/20)\n3🌟 (44/337)\n1🌟 (170/177)\n3:shinySparkles: (1/337)\n1:shinySparkles: (2/177)\n217 / 1.025'));
+assert.equal(pdEls.pdHead.textContent, '217 de 1025 · Shiny: 3');
+assert.match(pdEls.pdSum.innerHTML, /<div class="pdsub"><span>Shiny<\/span><span class="muted">3<\/span><\/div>/);
+assert.match(pdEls.pdSum.innerHTML, /class="seg shiny"/);
+assert.match(pdEls.pdSum.innerHTML, /<b>&lt;1%<\/b>/);
 // una altra raresa amb nom (wiki: la fila 6 són les ultraentitats i les paradoxes), amb l'emoji darrere
 assert.deepEqual(pdSumrare('Ultra Beast:ub: (2/11)\nParadox (1/20)\n5 (3/90)\n300 / 1.025').rare, { U: [2, 11], P: [1, 20], 5: [3, 90] });
 assert.deepEqual(pdSumrare('UB (2/11)\nMítico (4/22)\n5 (3/90)\n300 / 1.025').rare, { U: [2, 11], 'Mítico': [4, 22], 5: [3, 90] });  // una altra amb nom: tal qual
