@@ -1336,10 +1336,13 @@ def update_all(text, new=()):
     read = sum(map(len, got.values())) + len(extra) + other
     if count:  # la mida de cada sèrie d'on surten les especials, per fer els grups de 1.000
         save_sources({sp: {s: count[s] for s in d if s in count} for sp, d in srcs.items()})
-    done, short = 0, []
+    done, short, mine = 0, [], []
     for s, found in got.items():
         old = len(parse_owners(files[s].read_text(encoding="utf-8-sig"))) if s in files else 0  # sense repetits
         if len(found) < old:
+            if here and s.casefold() not in here:  # no l'has demanat: una pel·lícula sense personatges propis («Candace Against the Universe» → Phineas and Ferb)
+                mine.append(s)
+                continue
             short.append(t("{serie} ({n} de {old})", serie=s, n=len(found), old=old))
             continue
         save_paste("serie", real.get(s, s), "\n".join(found))
@@ -1351,6 +1354,8 @@ def update_all(text, new=()):
                 done += 1
             except ValueError:  # cap personatge d'aquesta especial al text: no la toquem
                 pass
+    if not done and not short and mine and new:
+        return t("{series} no té personatges propis a Mudae: tots són de {other}. No l'he creada.", series=", ".join(new), other=", ".join(mine))
     if not done and not short:
         raise ValueError(t("No he trobat cap personatge de les teves sèries. Copia tots els missatges que t'ha enviat Mudae."))
     # sense «No hi surten»: amb l'ordre per grups, les sèries dels altres grups no hi surten mai

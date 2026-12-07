@@ -182,6 +182,13 @@ class Desar(Base):
         self.assertEqual(got[("Pingu", "Pinga")], "")  # Pingu: n'hi havia 3 i n'han sortit 2, no es toca
         self.assertIn("Pingu (2 de 3)", warn)
 
+    def test_serie_sense_personatges_propis(self):  # tots porten «- Phineas and Ferb», que no és al títol: sense avís
+        self.write("series/Phineas and Ferb.txt", "Candace\nPhineas\nFerb\n")
+        paste = "Phineas and Ferb the Movie: Candace Against the Universe   1/2\n\nCandace  💞 => jo - Phineas and Ferb\nPhineas - Phineas and Ferb\n"
+        self.assertEqual(mudae.save_paste("totes", "", paste, ["Phineas and Ferb the Movie: Candace Against the Universe"]),
+                         "Phineas and Ferb the Movie: Candace Against the Universe no té personatges propis a Mudae: tots són de Phineas and Ferb. No l'he creada.")
+        self.assertEqual((self.tmp / "series/Phineas and Ferb.txt").read_text(encoding="utf-8"), "Candace\nPhineas\nFerb\n")
+
     def test_totes_les_series_amb_el_harem_barrejat(self):  # el $mma+s dins la resposta no ha de duplicar els propis
         self.write("series/ABBA.txt", "Agnetha\nAgnetha 💞 => jo\nBenny\n")  # fitxer ja duplicat d'abans: compta 2, no 3
         self.assertEqual([(r["name"], r["owner"]) for r in mudae.read_series()], [("Agnetha", "jo"), ("Benny", "")])
