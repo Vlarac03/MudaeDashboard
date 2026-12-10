@@ -589,5 +589,193 @@ class Ordres(unittest.TestCase):
         self.assertNotIn("data-copy", mudae.cmd_html("clic al cor"))
 
 
+class EstatApp(Base):
+    def test_read_save_state_filtra_i_tolera_corrupcio(self):
+        mudae.save_state({"mudae-friends": '{"Pep":["Castle"]}', "mudae-tu": "{}", "altre": "x", "mudae-num": 123})
+        self.assertEqual(mudae.read_state(), {"mudae-friends": '{"Pep":["Castle"]}', "mudae-tu": "{}"})
+        self.write("estat.json", "{trencat")
+        self.assertEqual(mudae.read_state(), {})
+        self.write("estat.json", "[]")
+        self.assertEqual(mudae.read_state(), {})
+
+    def test_post_estat_i_injeccio_dashboard(self):
+        import socket
+        import threading
+        import urllib.request
+        old_dash, old_hist, old_cfg = mudae.DASH, mudae.HIST, mudae.CONFIG_FILE
+        mudae.DASH = self.tmp / "dashboard.html"
+        mudae.HIST = self.tmp / "historial.csv"
+        mudae.CONFIG_FILE = self.tmp / "config.json"
+        local_open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+        try:
+            mudae.run()
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            httpd = mudae.start_server(port=port, use_watchdog=False)
+            self.assertIsNotNone(httpd)
+            srv = threading.Thread(target=httpd.serve_forever, daemon=True)
+            srv.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                payload = json.dumps({"data": {"mudae-friends": '{"Amic":["Harry Potter"]}', "ignorat": "no"}}).encode()
+                req = urllib.request.Request(base + "/estat", data=payload, headers={"Content-Type": "application/json"})
+                with local_open(req, timeout=5) as r:
+                    self.assertTrue(json.loads(r.read())["ok"])
+                with local_open(base + "/estat", timeout=5) as r:
+                    self.assertEqual(json.loads(r.read())["data"], {"mudae-friends": '{"Amic":["Harry Potter"]}'})
+                with local_open(base + "/dashboard.html", timeout=5) as r:
+                    html_out = r.read().decode("utf-8")
+                self.assertIn('/*STATE_START*/{"mudae-friends": "{\\"Amic\\":[\\"Harry Potter\\"]}"}/*STATE_END*/', html_out)
+            finally:
+                local_open(urllib.request.Request(base + "/quit", data=b"{}", headers={"Content-Type": "application/json"}), timeout=5)
+                srv.join(timeout=3)
+                httpd.server_close()
+        finally:
+            mudae.DASH, mudae.HIST, mudae.CONFIG_FILE = old_dash, old_hist, old_cfg
+
+    def test_migrate_to_exe_copia_dades_i_exe(self):
+        fake_root = self.tmp / "repo"
+        (fake_root / ".git").mkdir(parents=True)
+        (fake_root / mudae.EXE_NAME).write_bytes(b"MZ-exe-test")
+        src_dades = self.tmp / "src_dades"
+        (src_dades / "series").mkdir(parents=True)
+        (src_dades / "estat.json").write_text('{"mudae-friends":"{}"}', encoding="utf-8")
+        (src_dades / "series/ABBA.txt").write_text("Agnetha\n", encoding="utf-8")
+        dst_dades = self.tmp / "appdata" / "dades"
+        dst_exe = self.tmp / "desktop" / mudae.EXE_NAME
+        old_dir, old_dades = mudae.DIR, mudae.DADES
+        mudae.DIR, mudae.DADES = fake_root, src_dades
+        try:
+            got = mudae.migrate_to_exe(target_dades=dst_dades, target_exe=dst_exe)
+        finally:
+            mudae.DIR, mudae.DADES = old_dir, old_dades
+        self.assertEqual(Path(got), dst_exe)
+        self.assertEqual(dst_exe.read_bytes(), b"MZ-exe-test")
+        self.assertEqual((dst_dades / "estat.json").read_text(encoding="utf-8"), '{"mudae-friends":"{}"}')
+        self.assertEqual((dst_dades / "series/ABBA.txt").read_text(encoding="utf-8"), "Agnetha\n")
+        self.assertTrue((src_dades / "estat.json").exists())
+
+    def test_canvia_exe_i_baixa_exe_sha256(self):
+        import hashlib
+        import io
+        from unittest.mock import patch
+
+        actual = self.tmp / "MudaeDashboard.exe"
+        actual.write_bytes(b"old-exe")
+        nou = self.tmp / "MudaeDashboard.exe.new"
+        nou.write_bytes(b"new-exe")
+        mudae.canvia_exe(nou, actual)
+        self.assertEqual(actual.read_bytes(), b"new-exe")
+        self.assertEqual((self.tmp / "MudaeDashboard.exe.old").read_bytes(), b"old-exe")
+
+        data = b"release-binary-payload"
+        digest = hashlib.sha256(data).hexdigest()
+        url = "https://github.com/Vlarac03/MudaeDashboard/releases/download/v2.0.0/MudaeDashboard.exe"
+
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+
+        dest = self.tmp / "dl.exe"
+        with patch("urllib.request.urlopen", return_value=Resp(data)):
+            mudae.baixa_exe(url, dest, digest)
+        self.assertEqual(dest.read_bytes(), data)
+
+        for bad_sha in ("", "0" * 64):
+            bad_dest = self.tmp / "bad.exe"
+            with patch("urllib.request.urlopen", return_value=Resp(data)):
+                with self.assertRaises(ValueError):
+                    mudae.baixa_exe(url, bad_dest, bad_sha)
+            self.assertFalse(bad_dest.exists())
+
+        with self.assertRaises(ValueError):
+            mudae.baixa_exe("https://evil.example/MudaeDashboard.exe", dest, digest)
+
+    def test_make_i_restore_backup_zip(self):
+        import io
+        import zipfile
+        old_dash, old_hist, old_cfg = mudae.DASH, mudae.HIST, mudae.CONFIG_FILE
+        mudae.DASH = self.tmp / "dashboard.html"
+        mudae.HIST = self.tmp / "historial.csv"
+        mudae.CONFIG_FILE = self.tmp / "config.json"
+        try:
+            self.write("config.json", '{"usuari":"jo","idioma":"ca"}')
+            self.write("estat.json", '{"mudae-friends":"{\\"Pep\\":[\\"ABBA\\"]}"}')
+            self.write("series/ABBA.txt", "Agnetha => jo\nBenny\n")
+            self.write("series/Old.txt", "Unused\n")
+            raw = mudae.make_backup_zip()
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                names = set(z.namelist())
+            self.assertIn("dades/estat.json", names)
+            self.assertIn("dades/series/ABBA.txt", names)
+
+            (self.tmp / "series/ABBA.txt").unlink()
+            (self.tmp / "series/Extra.txt").write_text("X\n", encoding="utf-8")
+            (self.tmp / "estat.json").write_text("{}", encoding="utf-8")
+            n = mudae.restore_backup_zip(raw)
+            self.assertGreaterEqual(n, 3)
+            self.assertFalse((self.tmp / "series/Extra.txt").exists())
+            self.assertEqual((self.tmp / "series/ABBA.txt").read_text(encoding="utf-8"), "Agnetha => jo\nBenny\n")
+            self.assertEqual(mudae.read_state(), {"mudae-friends": '{"Pep":["ABBA"]}'})
+
+            bad_slip = io.BytesIO()
+            with zipfile.ZipFile(bad_slip, "w") as z:
+                z.writestr("dades/../evil.txt", "x")
+            with self.assertRaises(ValueError):
+                mudae.restore_backup_zip(bad_slip.getvalue())
+
+            bad_other = io.BytesIO()
+            with zipfile.ZipFile(bad_other, "w") as z:
+                z.writestr("other/file.txt", "x")
+            with self.assertRaises(ValueError):
+                mudae.restore_backup_zip(bad_other.getvalue())
+        finally:
+            mudae.DASH, mudae.HIST, mudae.CONFIG_FILE = old_dash, old_hist, old_cfg
+            mudae.reload_config()
+
+    def test_get_copia_i_post_restaura(self):
+        import base64
+        import socket
+        import threading
+        import urllib.request
+        old_dash, old_hist, old_cfg = mudae.DASH, mudae.HIST, mudae.CONFIG_FILE
+        mudae.DASH = self.tmp / "dashboard.html"
+        mudae.HIST = self.tmp / "historial.csv"
+        mudae.CONFIG_FILE = self.tmp / "config.json"
+        local_open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+        try:
+            self.write("config.json", '{"usuari":"jo","idioma":"ca"}')
+            self.write("estat.json", '{"mudae-vista":"coll"}')
+            self.write("series/Pingu.txt", "Pingu => jo\n")
+            mudae.run()
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            httpd = mudae.start_server(port=port, use_watchdog=False)
+            srv = threading.Thread(target=httpd.serve_forever, daemon=True)
+            srv.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with local_open(base + "/copia", timeout=3) as r:
+                    self.assertEqual(r.headers.get("Content-Type"), "application/zip")
+                    raw = r.read()
+                (self.tmp / "estat.json").write_text("{}", encoding="utf-8")
+                payload = json.dumps({"zip_b64": base64.b64encode(raw).decode("ascii")}).encode()
+                req = urllib.request.Request(base + "/restaura", data=payload, headers={"Content-Type": "application/json"})
+                with local_open(req, timeout=3) as r:
+                    self.assertTrue(json.loads(r.read())["ok"])
+                self.assertEqual(mudae.read_state(), {"mudae-vista": "coll"})
+            finally:
+                local_open(urllib.request.Request(base + "/quit", data=b"{}", headers={"Content-Type": "application/json"}), timeout=3)
+                srv.join(timeout=3)
+                httpd.server_close()
+        finally:
+            mudae.DASH, mudae.HIST, mudae.CONFIG_FILE = old_dash, old_hist, old_cfg
+            mudae.reload_config()
+
+
 if __name__ == "__main__":
     unittest.main()

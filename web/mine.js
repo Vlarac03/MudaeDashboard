@@ -127,7 +127,7 @@ function saveFriend() {
   fillFriends(n); useFriend(n);
 }
 fSave.addEventListener('click', saveFriend);
-fNew.addEventListener('keydown', ev => { if (ev.key === 'Enter') saveFriend(); });
+fNew.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); saveFriend(); } });
 let delArmed = 0;  // esborrar demana un segon clic, sense finestreta
 fDel.addEventListener('click', () => {
   if (Date.now() - delArmed > 4000) {

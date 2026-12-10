@@ -1,4 +1,70 @@
 
+// Estat persistent al PC (dades/estat.json): en carregar mana el servidor; qualsevol canvi s'hi desa sol
+const SERVER_STATE = /*STATE_START*/__STATE__/*STATE_END*/;
+const _ls = typeof localStorage !== 'undefined' ? localStorage : null;
+let _hydrating = false, _syncTimer = null;
+function _snapState() {
+  const out = {};
+  if (!_ls) return out;
+  for (let i = 0; i < _ls.length; i++) {
+    const k = _ls.key(i);
+    if (k && k.startsWith('mudae-')) out[k] = _ls.getItem(k);
+  }
+  return out;
+}
+window.syncStateNow = () => {
+  if (!_ls || !location.protocol.startsWith('http')) return Promise.resolve();
+  clearTimeout(_syncTimer);
+  return fetch('/estat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: _snapState() }),
+    keepalive: true,
+  }).catch(() => {});
+};
+function _scheduleSync() {
+  if (_hydrating || !_ls || !location.protocol.startsWith('http')) return;
+  clearTimeout(_syncTimer);
+  _syncTimer = setTimeout(() => { window.syncStateNow(); }, 150);
+}
+if (typeof addEventListener === 'function') {
+  const _flushSync = () => { if (_syncTimer) window.syncStateNow(); };
+  addEventListener('pagehide', _flushSync);
+  addEventListener('beforeunload', _flushSync);
+}
+try {
+  if (_ls) {
+    const local = _snapState();
+    const srvKeys = SERVER_STATE && typeof SERVER_STATE === 'object' ? Object.keys(SERVER_STATE) : [];
+    if (srvKeys.length) {
+      _hydrating = true;
+      try {
+        for (const k of Object.keys(local)) {
+          if (!(k in SERVER_STATE)) _ls.removeItem(k);
+        }
+        for (const k of srvKeys) {
+          if (k.startsWith('mudae-') && typeof SERVER_STATE[k] === 'string') _ls.setItem(k, SERVER_STATE[k]);
+        }
+      } finally { _hydrating = false; }
+    } else if (Object.keys(local).length && location.protocol.startsWith('http')) {
+      window.syncStateNow();
+    }
+    const _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem, _clr = Storage.prototype.clear;
+    Storage.prototype.setItem = function (k, v) {
+      _set.call(this, k, v);
+      if (this === _ls && String(k).startsWith('mudae-')) _scheduleSync();
+    };
+    Storage.prototype.removeItem = function (k) {
+      _rem.call(this, k);
+      if (this === _ls && String(k).startsWith('mudae-')) _scheduleSync();
+    };
+    Storage.prototype.clear = function () {
+      _clr.call(this);
+      if (this === _ls) _scheduleSync();
+    };
+  }
+} catch (e) {}
+
 // Textos en l'idioma triat (el català fa de clau) i escapament per posar text a l'HTML
 const I18N = __I18N__;
 const T = (s, v) => { let r = I18N[s] ?? s; for (const k in v || {}) r = r.split('{' + k + '}').join(v[k]); return r; };

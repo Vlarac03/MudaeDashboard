@@ -15,18 +15,35 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
 
-DIR = Path(__file__).resolve().parent
+APP_VERSION = "2.0.0"
+EXE_NAME = "MudaeDashboard.exe"
+FROZEN = bool(getattr(sys, "frozen", False))
+APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) if FROZEN else Path(__file__).resolve().parent
+DIR = Path(sys.executable).resolve().parent if FROZEN else APP_DIR
+
+
+def default_appdata_dades():
+    return Path(os.environ.get("APPDATA") or Path.home()) / "MudaeDashboard" / "dades"
 
 
 def _web(nom):
     """El JavaScript i l'estil del tauler viuen a web/: aquí es llegeixen tal qual (els __MARCADORS__ els omple cada pàgina)."""
-    return (DIR / "web" / nom).read_text(encoding="utf-8")
-DADES = DIR / "dades"
-DADES.mkdir(exist_ok=True)  # si falta (còpia nova), que no peti
+    return (APP_DIR / "web" / nom).read_text(encoding="utf-8")
+
+
+if FROZEN:
+    _local_dades = DIR / "dades"
+    DADES = _local_dades if _local_dades.is_dir() else default_appdata_dades()
+    DASH = (DIR / "dashboard.html") if _local_dades.is_dir() else (DADES.parent / "dashboard.html")
+else:
+    DADES = DIR / "dades"
+    DASH = DIR / "dashboard.html"
+DADES.mkdir(parents=True, exist_ok=True)  # si falta (còpia nova), que no peti
 
 
 def save(path, text):
@@ -50,17 +67,22 @@ def save_json(path, data):
 
 XLSX = DIR / "Mudae - estrategia.xlsx"  # l'Excel d'abans: només se'n llegeix el que hi havies escrit, un sol cop
 PREV = DADES / "anterior.json"  # com estava tot l'última vegada: per als avisos de canvis i les prioritats
-DASH = DIR / "dashboard.html"
 HIST = DADES / "historial.csv"
 CONFIG_FILE = DADES / "config.json"
-try:
-    CONFIG = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-except (OSError, ValueError):
-    CONFIG = {}
+from i18n import STRINGS  # noqa: E402  (castellà i anglès; el text en català fa de clau)
+
+
+def _read_config():
+    try:
+        return json.loads((DADES / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+CONFIG = _read_config()
 ME = CONFIG.get("usuari", "")  # el teu nom a Mudae (el que surt a «Pertenece a …»)
 DISCORD_ID = CONFIG.get("discord_id", "")  # opcional, de $myid: les ordres copiades et mencionen bé
 LANG = CONFIG.get("idioma", "en")  # ca, es o en (el tria Configura.bat)
-from i18n import STRINGS  # noqa: E402  (castellà i anglès; el text en català fa de clau)
 
 
 def t(text, **kw):
@@ -82,6 +104,39 @@ TITLE_TEXT = f"Mudae · {CONFIG['servidor']}" if CONFIG.get("servidor") else t("
 ALTRES = "Altres (no la sé: mira-la amb $im)"
 # Personatges que vols que el tauler et proposi primer quan s'allibera un lloc a la wishlist (després, la resta de prioritat Alta)
 PREFERITS = CONFIG.get("preferits", [])
+
+
+def reload_config():
+    """Torna a llegir config.json i actualitza les rutes derivades de DADES."""
+    global CONFIG_FILE, PREV, HIST, CONFIG, ME, DISCORD_ID, LANG, TITLE_TEXT, PREFERITS
+    CONFIG_FILE = DADES / "config.json"
+    PREV = DADES / "anterior.json"
+    HIST = DADES / "historial.csv"
+    CONFIG = _read_config()
+    ME = CONFIG.get("usuari", "")
+    DISCORD_ID = CONFIG.get("discord_id", "")
+    LANG = CONFIG.get("idioma", "en")
+    TITLE_TEXT = f"Mudae · {CONFIG['servidor']}" if CONFIG.get("servidor") else t("Tauler de Mudae")
+    PREFERITS = CONFIG.get("preferits", [])
+
+
+def read_state():
+    """Llegeix l'estat desat del tauler (dades/estat.json): només claus «mudae-*» amb valor de text."""
+    try:
+        data = json.loads((DADES / "estat.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and k.startswith("mudae-") and isinstance(v, str)}
+
+
+def save_state(data):
+    """Desa l'estat del tauler a dades/estat.json de forma atòmica."""
+    if not isinstance(data, dict):
+        raise ValueError(t("No ho entenc"))
+    clean = {k: v for k, v in data.items() if isinstance(k, str) and k.startswith("mudae-") and isinstance(v, str)}
+    save_json(DADES / "estat.json", clean)
 
 GRUPS = {
     "reclam": "POTS RECLAMAR",
@@ -635,6 +690,114 @@ def wish_candidates(d):
     return out
 
 
+def _logo_html():
+    avatar = next((p for p in (DIR / "icones" / "mudae_rodo.png", APP_DIR / "icones" / "mudae_rodo.png") if p.exists()), None)  # no va al repo ni al .zip (no és nostre): qui no el té veu el logo propi
+    if avatar:
+        src = "data:image/png;base64," + base64.b64encode(avatar.read_bytes()).decode()
+        return f'<img class="logo round" src="{src}" alt="" width="42" height="42">', f'<link rel="icon" href="{src}">'
+    return ('<svg class="logo" viewBox="0 0 42 42" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">'
+            '<stop offset="0" stop-color="#58a6ff"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs>'
+            '<rect width="42" height="42" rx="11" fill="url(#lg)"/><path d="M21 8l10 10-10 16-10-16z" fill="#fff" fill-opacity=".92"/>'
+            '<path d="M11 18h20M21 8l-3.5 10L21 34l3.5-16z" fill="none" stroke="#1d4ed8" stroke-opacity=".35"/></svg>'), ""
+
+
+def _default_setup_lang():
+    if (DADES / "config.json").exists():
+        return LANG
+    import locale
+    loc = ((locale.getlocale()[0] or "") or "").lower()
+    if loc.startswith(("ca", "catalan")):
+        return "ca"
+    if loc.startswith(("es", "spanish")):
+        return "es"
+    return "en"
+
+
+def write_setup_page():
+    """Pantalla de benvinguda dins de l'app quan encara no hi ha config.json."""
+    logo, favicon = _logo_html()
+    init_lang = _default_setup_lang()
+    T_ = lambda s, **kw: e(STRINGS.get(init_lang, {}).get(s, s).format(**kw) if kw else STRINGS.get(init_lang, {}).get(s, s))
+    keys = [
+        "Tauler de Mudae",
+        "Tria l'idioma i escriu el teu nom d'usuari de Mudae per començar.",
+        "Idioma",
+        "El teu nom d'usuari a Mudae (el de «Pertenece a …»)",
+        "Nom del servidor (opcional)",
+        "Començar",
+        "Si ja el feies servir abans, pots importar directament la carpeta dades/ que ja tenies:",
+        "Importar carpeta dades/ existent",
+        "Importació cancel·lada.",
+        "Creant el tauler…",
+        "Cal el teu nom d'usuari de Mudae.",
+        "Projecte de fans, no afiliat amb Mudae",
+        "Sense connexió",
+        "Obre Mudae a l'escriptori.",
+    ]
+    all_i18n = {lang: {k: STRINGS.get(lang, {}).get(k, k) for k in keys} for lang in ("en", "ca", "es")}
+    js_i18n = json.dumps(all_i18n, ensure_ascii=False).replace("</", r"<\/")
+    page = f"""<!doctype html>
+<html lang="{init_lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0e0f15">
+<title>{T_("Tauler de Mudae")}</title>{favicon}
+<style>{STYLE}</style></head><body><main style="max-width:560px;padding-top:42px">
+<header class="hdr fu"><div class="hdr-l">{logo}<div><h1 class="logo-name" data-k="Tauler de Mudae">{T_("Tauler de Mudae")}</h1></div></div></header>
+<section class="panel fu">
+ <p class="muted" style="margin:0" data-k="Tria l'idioma i escriu el teu nom d'usuari de Mudae per començar.">{T_("Tria l'idioma i escriu el teu nom d'usuari de Mudae per començar.")}</p>
+ <label class="give-row"><span style="min-width:120px" data-k="Idioma">{T_("Idioma")}</span>
+  <select id="setupLang" style="flex:1"><option value="en">English</option><option value="ca">Català</option><option value="es">Español</option></select></label>
+ <label class="give-row"><span style="min-width:120px" data-k="El teu nom d'usuari a Mudae (el de «Pertenece a …»)">{T_("El teu nom d'usuari a Mudae (el de «Pertenece a …»)")}</span>
+  <input type="text" id="setupUser" spellcheck="false" autocomplete="off" style="flex:1" placeholder="vlarac"></label>
+ <label class="give-row"><span style="min-width:120px" data-k="Nom del servidor (opcional)">{T_("Nom del servidor (opcional)")}</span>
+  <input type="text" id="setupServer" spellcheck="false" autocomplete="off" style="flex:1"></label>
+ <div class="give-row"><button type="button" class="primary" id="setupBtn" data-k="Començar">{T_("Començar")}</button><span id="setupMsg" role="status"></span></div>
+ <div id="importBox" hidden style="border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px">
+  <p class="muted" style="margin:0;font-size:13px" data-k="Si ja el feies servir abans, pots importar directament la carpeta dades/ que ja tenies:">{T_("Si ja el feies servir abans, pots importar directament la carpeta dades/ que ja tenies:")}</p>
+  <div class="give-row"><button type="button" class="tab" id="importBtn" data-k="Importar carpeta dades/ existent">{T_("Importar carpeta dades/ existent")}</button></div>
+ </div>
+</section>
+<footer class="foot glass">Developed by <a href="https://github.com/Vlarac03" target="_blank" rel="noopener">Vlarac</a> · <span data-k="Tauler de Mudae">{T_("Tauler de Mudae")}</span> · <span data-k="Projecte de fans, no afiliat amb Mudae">{T_("Projecte de fans, no afiliat amb Mudae")}</span></footer>
+</main>
+<script>
+const I18N_ALL = {js_i18n};
+const langSel = document.getElementById('setupLang'), userIn = document.getElementById('setupUser'), srvIn = document.getElementById('setupServer');
+const btn = document.getElementById('setupBtn'), msg = document.getElementById('setupMsg'), impBox = document.getElementById('importBox'), impBtn = document.getElementById('importBtn');
+langSel.value = {json.dumps(init_lang)};
+const T = s => (I18N_ALL[langSel.value] || I18N_ALL.en || {{}})[s] || s;
+function applyLang() {{
+  document.documentElement.lang = langSel.value;
+  document.title = T('Tauler de Mudae');
+  document.querySelectorAll('[data-k]').forEach(el => {{ el.textContent = T(el.dataset.k); }});
+}}
+langSel.addEventListener('change', applyLang);
+applyLang();
+function checkApi() {{ if (window.pywebview && window.pywebview.api && window.pywebview.api.import_dades) impBox.hidden = false; }}
+checkApi(); window.addEventListener('pywebviewready', checkApi);
+btn.onclick = async () => {{
+  const user = userIn.value.trim().replace(/^@+/, '');
+  if (!user) {{ msg.innerHTML = '<span class="tag bad">' + T("Cal el teu nom d'usuari de Mudae.") + '</span>'; userIn.focus(); return; }}
+  btn.disabled = true; msg.textContent = T('Creant el tauler…');
+  try {{
+    const r = await fetch('/configura', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ user, server: srvIn.value.trim(), lang: langSel.value }}) }});
+    const j = await r.json();
+    if (j.ok) return location.reload();
+    msg.innerHTML = '<span class="tag bad">' + (j.error || '') + '</span>';
+  }} catch (e) {{ msg.innerHTML = '<span class="tag bad">' + T('Sense connexió') + '</span>'; }}
+  btn.disabled = false;
+}};
+impBtn.onclick = async () => {{
+  impBtn.disabled = true; msg.textContent = T('Creant el tauler…');
+  try {{
+    const j = await window.pywebview.api.import_dades();
+    if (j && j.ok) return location.reload();
+    msg.textContent = (j && j.error) ? j.error : T('Importació cancel·lada.');
+  }} catch (e) {{ msg.innerHTML = '<span class="tag bad">' + (e.message || e) + '</span>'; }}
+  impBtn.disabled = false;
+}};
+</script></body></html>"""
+    save(DASH, page)
+
+
 def write_dashboard(d, hist):
     rows, series = d["rows"], d["series"]
     owned = sum(s["Meu"] for s in series)
@@ -669,13 +832,17 @@ def write_dashboard(d, hist):
     spec = specials()
     gstats = gender_stats(rows)
     esp_tag = f' <span class="tag accent">{e(t("especial"))}</span>'
+    done_series = sum(1 for s in series if s["Meu"] >= s["total"] and s["total"] > 0)
+    closest = min((s for s in series if s["Meu"] < s["total"]), key=lambda s: (s["total"] - s["Meu"], -s["Meu"]), default=None)
+    ring_off = 94.25 * (1 - (owned / total if total else 0))
     bars = []
     for s in series:
         p = s["Meu"] / s["total"] * 100
         o = s["D'algú altre"] / s["total"] * 100
         tip = t("{serie}: {mine} teus · {other} d'algú altre · {free} lliures", serie=s["name"], mine=s["Meu"], other=s["D'algú altre"], free=s["Lliure"])
+        sp_attr = ' data-spec="1"' if s["name"] in spec else ""
         bars.append(
-            f'<div class="row" data-serie="{e(s["name"])}" data-mine="{s["Meu"]}" data-total="{s["total"]}" data-tip="{e(tip)}" role="button" tabindex="0">'
+            f'<div class="row" data-serie="{e(s["name"])}" data-mine="{s["Meu"]}" data-total="{s["total"]}"{sp_attr} data-tip="{e(tip)}" role="button" tabindex="0">'
             f'<div class="lbl">{e(s["name"])}{esp_tag if s["name"] in spec else ""}</div>'
             f'<div class="track"><div class="seg mine" style="width:{p:.2f}%"></div>'
             f'<div class="seg other" style="width:{o:.2f}%"></div></div>'
@@ -787,62 +954,76 @@ def write_dashboard(d, hist):
         for g, ns in PERK_GROUPS)
     shop_rows = "".join(
         f'<div class="oline"><code>{n}</code><span>{e(t(SHOP[n]))}</span><span data-shop="{n}"></span></div>' for n in SHOP_ORDER)
-    avatar = DIR / "icones" / "mudae_rodo.png"  # no va al repo ni al .zip (no és nostre): qui no el té veu el logo propi
-    if avatar.exists():
-        src = "data:image/png;base64," + base64.b64encode(avatar.read_bytes()).decode()
-        logo = f'<img class="logo round" src="{src}" alt="" width="42" height="42">'
-        favicon = f'<link rel="icon" href="{src}">'
-    else:
-        logo = ('<svg class="logo" viewBox="0 0 42 42" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">'
-                '<stop offset="0" stop-color="#58a6ff"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs>'
-                '<rect width="42" height="42" rx="11" fill="url(#lg)"/><path d="M21 8l10 10-10 16-10-16z" fill="#fff" fill-opacity=".92"/>'
-                '<path d="M11 18h20M21 8l-3.5 10L21 34l3.5-16z" fill="none" stroke="#1d4ed8" stroke-opacity=".35"/></svg>')
-        favicon = ""
-    T_ = lambda s, **kw: e(t(s, **kw))  # text traduït i escapat, per a l'HTML
+    logo, favicon = _logo_html()
+    T_ = lambda _s, **kw: e(t(_s, **kw))  # text traduït i escapat, per a l'HTML
+    migra_btn = "" if FROZEN or sys.platform != "win32" else f'<button type="button" class="pill" id="migraBtn">{T_("Passar a l\'app (.exe)")}</button>'
+    open_data_btn = f'<button type="button" id="openDataBtn">{T_("Obrir carpeta de dades")}</button>' if FROZEN else ""
+    hide_web = " hidden" if FROZEN else ""
+    miles_parts = []
+    if done_series:
+        miles_parts.append(f'<span class="mile good">{T_("{n} completades", n=done_series)}</span>')
+    if closest:
+        miles_parts.append(f'<button type="button" class="mile" data-open-serie="{e(closest["name"])}">{T_("Més a prop: {s} ({a}/{b})", s=closest["name"], a=closest["Meu"], b=closest["total"])}</button>')
+    miles_html = f'<div class="miles">{"".join(miles_parts)}</div>' if miles_parts else ""
+    tab_icons = {
+        "avui": '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>',
+        "coll": '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z"/><path d="M8 8h4M8 12h4"/></svg>',
+        "wl": '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m10 3.2 2.1 4.3 4.7.7-3.4 3.3.8 4.7L10 14l-4.2 2.2.8-4.7-3.4-3.3 4.7-.7L10 3.2Z"/></svg>',
+        "trades": '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h11l-3-3m4 9H5l3 3"/></svg>',
+        "mill": '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m10 3 2.5 5 5.5.8-4 3.9.9 5.5L10 15.6l-4.9 2.6.9-5.5-4-3.9L7.5 8 10 3Z"/></svg>',
+        "eines": '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12.5 4.5a4 4 0 0 0-4.9 5.9L4 14l2 2 3.6-3.6a4 4 0 0 0 5.9-4.9l-2.3 2.3-2-2 2.3-2.3Z"/></svg>',
+    }
 
     page = f"""<!doctype html>
 <html lang="{LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0e0f15">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0b0d12">
 <title>{e(TITLE_TEXT)}</title>{favicon}
-<style>{STYLE}</style></head><body><main>
-<header class="hdr fu">
- <div class="hdr-l">
-  {logo}
-  <div><h1 class="logo-name">{e(TITLE_TEXT)}</h1><div class="logo-sub">{T_("Dades del {date}", date=f"{dt.datetime.now():%d/%m/%Y %H:%M}")}</div></div>
- </div>
+<style>{STYLE}</style></head><body><main class="app-shell">
+<aside class="sb">
+ <header class="hdr fu">
+  <div class="hdr-l">
+   {logo}
+   <div><h1 class="logo-name">{e(TITLE_TEXT)}</h1><div class="logo-sub">{T_("Dades del {date}", date=f"{dt.datetime.now():%d/%m/%Y %H:%M}")}</div></div>
+  </div>
+ </header>
+ <nav class="nav" role="tablist" aria-label="{T_("Seccions")}">{"".join(
+     f'<button type="button" role="tab" data-go="{k}" aria-controls="v-{k}">{tab_icons.get(k, "")}<span>{e(v)}</span>'
+     + (f'<span class="n">{len(wl_bad)}</span>' if k == "wl" and wl_bad else "") + '</button>' for k, v in tabs.items())}</nav>
+ <div class="sb-clock"><p id="clock" class="clock"></p></div>
  <div class="hdr-r">
   <span class="pill" id="toolMsg" role="status"></span>
   <button type="button" class="pill" id="notiBtn" aria-pressed="false" hidden><span class="dot"></span><span>{T_("Notificacions: no")}</span></button>
+  {migra_btn}
   <button type="button" class="pill" id="refaBtn">{T_("Actualitzar el tauler")}</button>
   <details class="more" id="more"><summary class="pill" aria-label="{T_("Més opcions")}" title="{T_("Més opcions")}">···</summary>
    <div class="menu">
-    <button type="button" id="lnkBtn">{T_("Crear accés directe a l'escriptori")}</button>
-    <button type="button" id="stopBtn"><span class="dot ok"></span>{T_("Tancar el servidor")}</button>
+    <button type="button" id="bkMenuBtn">{T_("Baixar còpia de seguretat")}</button>
+    {open_data_btn}
+    <button type="button" id="lnkBtn"{hide_web}>{T_("Crear accés directe a l'escriptori")}</button>
+    <button type="button" id="stopBtn"{hide_web}><span class="dot ok"></span>{T_("Tancar el servidor")}</button>
    </div></details>
  </div>
-</header>
-<div class="bar">
- <nav class="nav" role="tablist" aria-label="{T_("Seccions")}">{"".join(
-     f'<button type="button" role="tab" data-go="{k}" aria-controls="v-{k}">{e(v)}'
-     + (f'<span class="n">{len(wl_bad)}</span>' if k == "wl" and wl_bad else "") + '</button>' for k, v in tabs.items())}</nav>
- <p id="clock" class="clock"></p>
-</div>
+</aside>
+<div class="ws">
  <section class="gpaste glass" id="gpaste" aria-label="{T_("Enganxa un missatge de Mudae")}">
  <div class="paste"><textarea id="tuText" rows="1" spellcheck="false" aria-label="{T_("Enganxa un missatge de Mudae")}" placeholder="{T_("Enganxa aquí la resposta de Mudae a qualsevol ordre (o Ctrl+V a qualsevol lloc, o arrossega-hi un text)")}"></textarea>
   <span id="tuMsg" role="status"></span>
  <div class="ask pend" id="pasteAsk" role="group" aria-label="{T_("Desar i actualitzar")}" hidden><span id="askText"></span>
   <input type="text" id="askName" spellcheck="false" autocomplete="off" aria-label="{T_("Nom de la sèrie")}" hidden>
   <button class="primary" id="askOk" type="button">{T_("Desar i actualitzar")}</button><button class="tab" id="askNo" type="button">{T_("Cancel·lar")}</button></div>
-  <details class="paste-more" id="pasteCmds" data-fold="pastecmds" data-open><summary class="muted">{T_("Copia l'ordre:")}</summary>
+  <details class="paste-more" id="pasteCmds" data-fold="pastecmds"><summary class="muted">{T_("Copia l'ordre:")}</summary>
    <div class="paste-cmds">{paste_cmds}</div></details></div>
- <details class="pend" id="pend" data-fold="pend" data-open hidden><summary><b>{T_("Pendent!")}</b> <span class="muted" id="pendN"></span></summary>
+ <details class="pend" id="pend" data-fold="pend" hidden><summary><b>{T_("Pendent!")}</b> <span class="muted" id="pendN"></span></summary>
   <span class="muted">{T_("El tauler encara no sap això del teu servidor ni de tu. Copia cada ordre, envia-la a Mudae i enganxa'n la resposta a dalt:")}</span><ul id="pendList"></ul></details>
 </section>
 <div class="view" id="v-avui" role="tabpanel">
 <section class="resum glass" aria-labelledby="hola">
- <h2 class="hola" id="hola">{T_("Hola, {name}", name=ME) if ME else T_("Hola")}</h2>
+ <div class="hero-l">
+  <h2 class="hola" id="hola">{T_("Hola, {name}", name=ME) if ME else T_("Hola")}</h2>
+  {miles_html}
+ </div>
  <div class="fets">
-  <button type="button" class="fet" data-goto="coll"><span class="fet-l">{T_("Col·lecció")}</span><span class="fet-v">{pct}%</span><span class="fet-s">{T_("{a} de {b}", a=owned, b=total)}</span></button>
+  <button type="button" class="fet" data-goto="coll"><span class="fet-l">{T_("Col·lecció")}</span><div class="fet-ring"><svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-bg" cx="18" cy="18" r="15"/><circle class="ring-fg" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="{ring_off:.2f}"/></svg><span class="fet-v">{pct}%</span></div><span class="fet-s">{T_("{a} de {b}", a=owned, b=total)}</span></button>
   <button type="button" class="fet" data-goto="trades"><span class="fet-l">{T_("Harem")}</span><span class="fet-v">{len(d["harem"])}</span><span class="fet-s">{T_("{n} sobrants", n=len(d["sobrants"]))}</span></button>
   <button type="button" class="fet" data-goto="wl"><span class="fet-l">{T_("Wishlist")}</span><span class="fet-v">{len(d["wishlist"])}<span id="wlMax"></span></span><span class="fet-s">{T_("tot bé") if not wl_bad else T_("{n} per arreglar", n=len(wl_bad))}</span></button>
   <button type="button" class="fet" data-goto="trades"><span class="fet-l">{T_("Intercanvis")}</span><span class="fet-v">{len(d["trades"])}</span><span class="fet-s">{T_("{n} oberts", n=pend)}</span></button>
@@ -874,10 +1055,19 @@ def write_dashboard(d, hist):
    <option value="left">{T_("Et falten menys")}</option><option value="size">{T_("Més personatges")}</option><option value="az">{T_("Alfabètic")}</option></select>
    <input type="search" id="collQ" spellcheck="false" autocomplete="off" aria-label="{T_("Busca una col·lecció")}" placeholder="{T_("Busca una col·lecció")}" style="width:auto;min-width:160px"></label>
   <div class="legend"><span><i style="background:var(--accent)"></i>{T_("Teus")}</span><span><i style="background:var(--warm)"></i>{T_("D'algú altre")}</span><span><i style="background:var(--sunk)"></i>{T_("Lliures")}</span></div></div>
+ <div class="fpills" id="collFilters">
+  <button type="button" class="fpill" data-filter="all" aria-pressed="true">{T_("Totes")}</button>
+  <button type="button" class="fpill" data-filter="inc" aria-pressed="false">{T_("Incompletes")}</button>
+  <button type="button" class="fpill" data-filter="near" aria-pressed="false">{T_("A punt (≥75%)")}</button>
+  <button type="button" class="fpill" data-filter="done" aria-pressed="false">{T_("Completades")}</button>
+  <button type="button" class="fpill" data-filter="spec" aria-pressed="false">{T_("Especials")}</button>
+  <span class="muted" id="collShown" style="margin-left:auto;font-size:12.5px"></span>
+ </div>
  <div class="bars">{"".join(bars)}</div>
  <div class="album" hidden>
   <div class="album-head"><h3 id="albumTitle"></h3>
    <span class="give-row" style="margin:0"><label class="toggle"><input type="checkbox" id="hideMine"> {T_("Amaga els que ja tinc")}</label>
+    <button type="button" class="tab" id="collWishBtn" hidden>{T_("Copiar lliures ($wish)")}</button>
     <button type="button" class="tab" id="collDel">{T_("Deixar de fer-la")}</button></span></div>
   <div class="muted" id="albumGen" style="font-size:13px;margin:6px 0"></div>
   <div class="legend">
@@ -1007,18 +1197,18 @@ def write_dashboard(d, hist):
  <div class="give-row"><button class="primary" id="updBtn" disabled>{T_("Desar i actualitzar")}</button><span id="updMsg" role="status"></span></div>
 </section>
 <details class="panel fold" id="bk" data-fold="bk">
- <summary><h2>{T_("Còpia de seguretat")}</h2><span class="muted" style="font-size:13px">{T_("El que el tauler recorda al navegador")}</span></summary>
- <div class="fold-body"><p class="muted" style="margin:0 0 8px;font-size:13px">{T_("Baixa un fitxer amb el que el tauler recorda en aquest navegador (Millores, rellotge, Pokédex…) per no perdre-ho si l'esborres o canvies de navegador. El harem, la wishlist i les sèries ja són a la carpeta dades/ del teu ordinador.")}</p>
+ <summary><h2>{T_("Còpia de seguretat")}</h2><span class="muted" style="font-size:13px">{T_("Totes les teves dades en un sol fitxer")}</span></summary>
+ <div class="fold-body"><p class="muted" style="margin:0 0 8px;font-size:13px">{T_("Baixa un ZIP amb totes les dades de dades/ (sèries, harem, wishlist, llista d'amics, Millores, rellotge i Pokédex) per guardar-lo o passar-lo a un altre PC. També accepta còpies antigues en JSON.")}</p>
   <div class="give-row"><button type="button" class="tab" id="bkExport">{T_("Baixar còpia")}</button>
-   <label class="tab" style="cursor:pointer">{T_("Restaurar còpia")}<input type="file" id="bkImport" accept="application/json,.json" hidden></label><span id="bkMsg" role="status"></span></div></div>
+   <label class="tab" style="cursor:pointer">{T_("Restaurar còpia")}<input type="file" id="bkImport" accept=".zip,application/zip,application/json,.json" hidden></label><span id="bkMsg" role="status"></span></div></div>
 </details>
 <section class="panel" id="ordres"><div class="panel-head"><h2>{T_("Ordres d'ús habitual")}</h2>
  <input type="search" id="ordQ" spellcheck="false" autocomplete="off" aria-label="{T_("Busca una ordre")}" placeholder="{T_("Busca una ordre: wish, kakera, $tu…")}"></div>
  <div class="ogrid">{ordres}</div><p class="muted" id="ordNone" style="margin:0;font-size:14px" hidden>{T_("Cap ordre amb aquest text.")}</p></section>
 </div>
-<footer class="foot glass">Developed by <a href="https://github.com/Vlarac03">Vlarac</a> · {T_("Tauler de Mudae")} · {T_("Projecte de fans, no afiliat amb Mudae")}</footer>
-</main><div id="tip"></div>
-<script>{JS_HEAD.replace("__I18N__", js(STRINGS.get(LANG, {})))}
+<footer class="foot glass">Developed by <a href="https://github.com/Vlarac03" target="_blank" rel="noopener">Vlarac</a> · {T_("Tauler de Mudae")} · {T_("Projecte de fans, no afiliat amb Mudae")}</footer>
+</div></main><div id="tip"></div><div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script>{JS_HEAD.replace("__I18N__", js(STRINGS.get(LANG, {}))).replace("__STATE__", js(read_state()))}
 // Botons «Ja són meus» i «Alliberar» (algú se n'ha divorciat) dels intercanvis: només funcionen amb el servidor local engegat
 const recvBtn = document.getElementById('recvBtn'), freeBtn = document.getElementById('freeBtn'), recvMsg = document.getElementById('recvMsg');
 const picked = () => [...document.querySelectorAll('.recv:checked')].map(i => i.value);
@@ -1039,7 +1229,9 @@ if (location.protocol === 'file:') {{
   recvBtn.onclick = send('/rebut');
   freeBtn.onclick = send('/lliure');
 }}
-// Botons de copiar: copien el text de data-copy i diuen «Copiat»
+// Botons de copiar: copien el text de data-copy i diuen «Copiat» (i un avís breu a baix)
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
 document.addEventListener('click', async ev => {{
   const b = ev.target.closest('[data-copy]'); if (!b) return;
   ev.preventDefault();
@@ -1048,11 +1240,21 @@ document.addEventListener('click', async ev => {{
   catch (err) {{ const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }}
   const old = b.textContent; b.classList.add('done'); b.textContent = T('Copiat');
   setTimeout(() => {{ b.classList.remove('done'); b.textContent = old; }}, 1400);
+  if (toastEl) {{
+    toastEl.textContent = T('Copiat') + ': ' + (text.length > 44 ? text.slice(0, 44) + '…' : text);
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {{ toastEl.hidden = true; }}, 1800);
+  }}
 }});
-// Capçalera: accés directe i tancar el servidor
+// Capçalera: accés directe, migració i tancar el servidor
 const toolMsg = document.getElementById('toolMsg'), lnkBtn = document.getElementById('lnkBtn'), stopBtn = document.getElementById('stopBtn');
-const refaBtn = document.getElementById('refaBtn');
-if (location.protocol === 'file:') {{ lnkBtn.disabled = stopBtn.disabled = refaBtn.disabled = true; }}
+const refaBtn = document.getElementById('refaBtn'), migraBtn = document.getElementById('migraBtn'), openDataBtn = document.getElementById('openDataBtn');
+if (location.protocol === 'file:') {{
+  lnkBtn.disabled = stopBtn.disabled = refaBtn.disabled = true;
+  if (migraBtn) migraBtn.disabled = true;
+  if (openDataBtn) openDataBtn.disabled = true;
+}}
 // Torna a fer el tauler, com l'Actualitza.bat, i mira si hi ha una versió nova a GitHub: si n'hi ha, pregunta i la posa
 const wait = ms => new Promise(r => setTimeout(r, ms));
 refaBtn.onclick = async () => {{
@@ -1062,6 +1264,10 @@ refaBtn.onclick = async () => {{
     const u = j.warn && confirm(T('Hi ha una versió nova del tauler a GitHub. La poso ara? Les teves dades no es toquen.'))
       ? (toolMsg.textContent = T('Posant la versió nova…'), await postJSON('/actualitza')) : j;
     if (!u.ok) throw u.error;
+    if (u.restart_exe) {{
+      toolMsg.innerHTML = '<span class="tag good">' + esc(T('Reiniciant…')) + '</span>';
+      return;
+    }}
     if (u.restart) {{
       await wait(3000);  // el servidor nou substitueix el vell: esperem que respongui
       for (let k = 0; k < 15; k++) try {{ await fetch('/ping', {{ cache: 'no-store' }}); break; }} catch (e) {{ await wait(1000); }}
@@ -1070,6 +1276,26 @@ refaBtn.onclick = async () => {{
   }} catch (err) {{ toolMsg.innerHTML = typeof err === 'string' ? ERR_MSG(err) : NET_MSG(); }}
   refaBtn.disabled = false;
 }};
+if (migraBtn) {{
+  migraBtn.onclick = async () => {{
+    if (!confirm(T("Es baixarà MudaeDashboard.exe a l'escriptori, s'hi copiaran les teves dades (sense esborrar les d'aquí) i s'obrirà l'app. Continues?"))) return;
+    migraBtn.disabled = refaBtn.disabled = true; toolMsg.textContent = T("Preparant l'app…");
+    try {{
+      if (window.syncStateNow) await window.syncStateNow();
+      const j = await postJSON('/migra-exe');
+      if (!j.ok) throw j.error;
+      toolMsg.innerHTML = '<span class="tag good">' + esc(T("Fet: MudaeDashboard.exe a l'escriptori")) + '</span> ' + esc(T("Ja s'ha obert l'app nova. Pots tancar aquesta pestanya."));
+      stopBtn.disabled = lnkBtn.disabled = true;
+      return;
+    }} catch (err) {{ toolMsg.innerHTML = typeof err === 'string' ? ERR_MSG(err) : NET_MSG(); }}
+    migraBtn.disabled = refaBtn.disabled = false;
+  }};
+}}
+if (openDataBtn) {{
+  openDataBtn.onclick = async () => {{
+    try {{ await postJSON('/obrir-dades'); }} catch (err) {{ toolMsg.innerHTML = NET_MSG(); }}
+  }};
+}}
 lnkBtn.onclick = async () => {{
   lnkBtn.disabled = true; toolMsg.textContent = T('Creant…');
   try {{ const j = await postJSON('/dressera'); toolMsg.innerHTML = j.ok ? '<span class="tag good">' + esc(T("Fet: «Mudae» a l'escriptori")) + '</span>' : ERR_MSG(j.error); }}
@@ -1136,10 +1362,25 @@ document.querySelectorAll('#ocFold iframe, #oqFold iframe').forEach(f => f.addEv
 document.querySelectorAll('#ocFold, #oqFold').forEach(x => x.addEventListener('toggle', alignHelpers));
 addEventListener('resize', alignHelpers);
 alignHelpers();
-// menú «···» de la capçalera: es tanca clicant fora, amb Esc o en triar-ne una opció
+// menú «···» de la capçalera i dreceres de teclat (1-6 pestanyes, / cerca)
 const more = document.getElementById('more');
-document.addEventListener('click', ev => {{ if (more.open && (!more.contains(ev.target) || ev.target.closest('.menu button'))) more.open = false; }});
-document.addEventListener('keydown', ev => {{ if (ev.key === 'Escape' && more.open) {{ more.open = false; more.querySelector('summary').focus(); }} }});
+document.addEventListener('click', ev => {{
+  if (more.open && (!more.contains(ev.target) || ev.target.closest('.menu button'))) more.open = false;
+  const os = ev.target.closest('[data-open-serie]');
+  if (os) {{ go('coll'); if (window.openSerie) window.openSerie(os.dataset.openSerie); }}
+}});
+document.addEventListener('keydown', ev => {{
+  if (ev.key === 'Escape' && more.open) {{ more.open = false; more.querySelector('summary').focus(); return; }}
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable)) return;
+  if (ev.key >= '1' && ev.key <= String(tabs.length)) {{ go(tabs[+ev.key - 1].dataset.go); }}
+  else if (ev.key === '/') {{
+    const curTab = (tabs.find(b => b.getAttribute('aria-selected') === 'true') || {{}}).dataset?.go;
+    const inp = document.getElementById({{ coll: 'collQ', trades: 'mineQ', eines: 'ordQ' }}[curTab] || '');
+    if (inp) {{ ev.preventDefault(); inp.focus(); }}
+  }}
+}});
 
 </script><script>{JS_TODAY}</script>
 <script>{JS_REC.replace("__GEN__", js(gstats)).replace("__GENCHAR__", js({k: v for k, v in read_gender().items() if k in gstats}))}</script>
@@ -1158,6 +1399,8 @@ document.addEventListener('keydown', ev => {{ if (ev.key === 'Escape' && more.op
 
 
 def run():
+    if FROZEN and (not (DADES / "config.json").exists() or not ME):
+        return write_setup_page()
     d = build_data()
     save_prev(d)
     hist = update_history(d)
@@ -1669,39 +1912,49 @@ MAX_POST = 5_000_000  # bytes: el que enganxes de Mudae són uns pocs KB
 PORT = 8766  # (el 8765 l'ocupaven servidors vells que no es podien tancar sols)
 def _versio():
     """Canvia cada vegada que es modifica aquest fitxer o qualsevol de web/: un servidor amb codi vell sap que s'ha de reiniciar."""
-    return str(max(f.stat().st_mtime_ns for f in [Path(__file__), *(DIR / "web").glob("*")]))
+    if FROZEN:
+        return APP_VERSION
+    return str(max(f.stat().st_mtime_ns for f in [Path(__file__), *(APP_DIR / "web").glob("*")]))
 
 
 VERSION = _versio()
 IDLE_SECONDS = 150  # el tauler avisa cada 20 s; amb la pestanya en segon pla el navegador pot espaiar-ho fins a 1 min
 
 
-def configure(user, server="", lang=""):
+def configure(user, server="", lang="", shortcut=True):
     """Primera vegada: desa l'usuari, prepara dades/ i posa l'accés directe «Mudae» a l'escriptori."""
     global LANG
     LANG = {"1": "en", "2": "es", "3": "ca"}.get(lang.strip(), lang.strip()) if lang.strip() in ("1", "2", "3", "ca", "es", "en") else "en"
     user = user.strip().lstrip("@")
     if not user:
-        sys.exit(t("Cal el teu nom d'usuari de Mudae."))
+        raise ValueError(t("Cal el teu nom d'usuari de Mudae."))
     (DADES / "series").mkdir(parents=True, exist_ok=True)
     for f in ("harem.txt", "wishlist.txt"):
         (DADES / f).touch()
     if not (DADES / "series-sobrants.json").exists():
         save(DADES / "series-sobrants.json", "{}")
-    CONFIG_FILE.write_text(json.dumps({**CONFIG, "usuari": user, "idioma": LANG, **({"servidor": server.strip()} if server.strip() else {})},
-                                      ensure_ascii=False, indent=1), encoding="utf-8")
+    cur = _read_config()
+    cfg = {**cur, "usuari": user, "idioma": LANG}
+    if server.strip():
+        cfg["servidor"] = server.strip()
+    elif "servidor" in cfg and not server.strip():
+        cfg.pop("servidor", None)
+    save_json(DADES / "config.json", cfg)
+    reload_config()
     print(t("Usuari desat: {user}", user=user))
-    try:
-        make_shortcut()
-        print(t("Accés directe «Mudae» creat a l'escriptori."))
-    except RuntimeError:
-        print(t("No he pogut crear l'accés directe: obre Actualitza.bat."))
+    if shortcut:
+        try:
+            make_shortcut()
+            print(t("Accés directe «Mudae» creat a l'escriptori."))
+        except RuntimeError:
+            print(t("No he pogut crear l'accés directe: obre Actualitza.bat."))
 
 
 def make_shortcut():
     """Accés directe «Mudae» a l'escriptori: obre Actualitza.bat (posa al dia i obre el tauler)."""
     import subprocess
-    icon = DIR / "icones" / ("mudae.ico" if (DIR / "icones" / "mudae.ico").exists() else "tauler.ico")  # mudae.ico no va al repo: no és nostra
+    mudae_ico = DIR / "icones" / "mudae.ico"
+    icon = mudae_ico if mudae_ico.exists() else (APP_DIR / "icones" / "tauler.ico")  # mudae.ico no va al repo: no és nostra
     q = lambda v: "'" + str(v).replace("'", "''") + "'"  # cometes simples: PowerShell no hi expandeix $ ni `
     ps = ('$s = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath("Desktop") + "\\Mudae.lnk");'
           f'$s.TargetPath = {q(DIR / "Actualitza.bat")}; $s.WorkingDirectory = {q(DIR)};'
@@ -1778,6 +2031,208 @@ def git_pull(carpeta):
     return git("rev-parse", "HEAD").stdout != abans
 
 
+def _ver_tuple(v):
+    """'v2.10.1' -> (2, 10, 1) per comparar versions."""
+    return tuple(int(x) for x in v.lstrip("v").split(".") if x.isdigit())
+
+
+def neteja_exe():
+    """Esborra l'exe antic que va deixar l'última actualització (i una baixada a mitges, si n'hi ha)."""
+    if FROZEN:
+        for suf in (".old", ".new"):
+            try:
+                os.remove(sys.executable + suf)
+            except OSError:
+                pass
+
+
+def latest_exe_asset():
+    """Retorna (tag, url, sha256) de l'executable a la darrera release de GitHub."""
+    import urllib.request
+    req = urllib.request.Request(RELEASE, headers={"User-Agent": "MudaeDashboard"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        dades = json.load(r)
+    tag = (dades.get("tag_name") or "").lstrip("v")
+    for a in dades.get("assets", []):
+        if a.get("name") == EXE_NAME:
+            return tag, a["browser_download_url"], (a.get("digest") or "").removeprefix("sha256:")
+    raise ValueError(t("No hi ha {exe} a la versió {v} de GitHub.", exe=EXE_NAME, v=tag or "?"))
+
+
+def release_exe_info():
+    """(tag, url, sha256) de la darrera release si és més nova que APP_VERSION; None si ja la tens."""
+    tag, url, sha256 = latest_exe_asset()
+    if _ver_tuple(tag) <= _ver_tuple(APP_VERSION):
+        return None
+    return tag, url, sha256
+
+
+def baixa_exe(url, dest, sha256=""):
+    """Baixa l'exe a `dest` i comprova el SHA-256 oficial de la release."""
+    import hashlib
+    import urllib.request
+    if not url.startswith("https://github.com/Vlarac03/MudaeDashboard/releases/download/"):
+        raise ValueError(t("La versió baixada no coincideix amb la publicada: no he canviat res. Torna-ho a provar més tard."))
+    dest = Path(dest)
+    resum = hashlib.sha256()
+    req = urllib.request.Request(url, headers={"User-Agent": "MudaeDashboard"})
+    try:
+        with urllib.request.urlopen(req, timeout=45) as r, dest.open("wb") as f:
+            while bloc := r.read(1 << 20):
+                f.write(bloc)
+                resum.update(bloc)
+        if not sha256 or resum.hexdigest() != sha256:
+            raise ValueError(t("La versió baixada no coincideix amb la publicada: no he canviat res. Torna-ho a provar més tard."))
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+
+
+def canvia_exe(nou, actual):
+    """Substitueix `actual` per `nou`. A Windows un exe en marxa es pot reanomenar a `.old`, no esborrar."""
+    nou, actual = Path(nou), Path(actual)
+    vell = actual.with_name(actual.name + ".old")
+    if vell.exists():
+        vell.unlink()
+    had_old = actual.exists()
+    if had_old:
+        os.replace(actual, vell)
+    try:
+        os.replace(nou, actual)
+    except OSError:
+        if had_old and vell.exists():
+            os.replace(vell, actual)
+        raise
+
+
+def reobre_exe(exe_path):
+    """Engega l'executable en un procés nou net (sense variables temporals de PyInstaller)."""
+    import subprocess
+    entorn = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS2"))}
+    entorn["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    subprocess.Popen([str(exe_path)], env=entorn, close_fds=True, creationflags=0x00000008 | 0x00000200)
+
+
+def desktop_dir():
+    """Carpeta d'escriptori de l'usuari a Windows (respecta OneDrive)."""
+    import subprocess
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+                           capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = r.stdout.strip()
+        if r.returncode == 0 and out:
+            return Path(out)
+    except OSError:
+        pass
+    return Path.home() / "Desktop"
+
+
+def actualitza_exe():
+    """Baixa l'última versió de MudaeDashboard.exe i la col·loca al lloc de l'actual. True si s'ha canviat."""
+    if not FROZEN:
+        raise ValueError(t("Només funciona amb l'aplicació (.exe)."))
+    info = release_exe_info()
+    if not info:
+        return False
+    _, url, sha256 = info
+    actual = Path(sys.executable)
+    nou = actual.with_name(actual.name + ".new")
+    baixa_exe(url, nou, sha256)
+    canvia_exe(nou, actual)
+    return True
+
+
+def migrate_to_exe(target_dades=None, target_exe=None):
+    """Copia totes les dades a %APPDATA%\\MudaeDashboard\\dades i posa MudaeDashboard.exe a l'escriptori."""
+    src_dades = DADES.resolve()
+    dst_dades = (Path(target_dades) if target_dades else default_appdata_dades()).resolve()
+    if dst_dades == src_dades or dst_dades.is_relative_to(src_dades):
+        raise ValueError(t("No ho entenc"))
+    dst_exe = Path(target_exe) if target_exe else (desktop_dir() / EXE_NAME)
+    dst_dades.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src_dades, dst_dades, dirs_exist_ok=True)
+    dst_exe.parent.mkdir(parents=True, exist_ok=True)
+    local_exe = DIR / EXE_NAME
+    if (DIR / ".git").exists() and local_exe.is_file():
+        nou = dst_exe.with_name(dst_exe.name + ".new")
+        shutil.copy2(local_exe, nou)
+        canvia_exe(nou, dst_exe)
+    else:
+        _, url, sha256 = latest_exe_asset()
+        nou = dst_exe.with_name(dst_exe.name + ".new")
+        baixa_exe(url, nou, sha256)
+        canvia_exe(nou, dst_exe)
+    return str(dst_exe)
+
+
+def make_backup_zip():
+    """Empaqueta tota la carpeta dades/ (inclòs estat.json) en un ZIP per fer-ne còpia de seguretat."""
+    import zipfile
+    buf = io.BytesIO()
+    src = DADES.resolve()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        if src.is_dir():
+            for f in sorted(src.rglob("*")):
+                if f.is_file() and not f.name.endswith(".nou"):
+                    rel = f.relative_to(src).as_posix()
+                    z.write(f, "dades/" + rel)
+    return buf.getvalue()
+
+
+def restore_backup_zip(raw):
+    """Restaura una còpia de seguretat (.zip) dins de dades/ validant rutes i contingut."""
+    import tempfile
+    import zipfile
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+    except (zipfile.BadZipFile, OSError):
+        raise ValueError(t("Aquest fitxer no és una còpia d'aquest tauler."))
+    files = []
+    with z:
+        for info in z.infolist():
+            name = info.filename
+            if info.is_dir() or name.endswith("/"):
+                continue
+            if name.startswith("/") or "\\" in name or ":" in name or ".." in name.split("/"):
+                raise ValueError(t("Aquest fitxer no és una còpia d'aquest tauler."))
+            if not name.startswith("dades/"):
+                raise ValueError(t("Aquest fitxer no és una còpia d'aquest tauler."))
+            rel = name[6:].strip("/")
+            if not rel or rel.endswith(".nou") or any(p in ("", ".", "..") for p in rel.split("/")):
+                raise ValueError(t("Aquest fitxer no és una còpia d'aquest tauler."))
+            files.append((rel, z.read(info)))
+    recognized = any(
+        r in ("config.json", "estat.json", "harem.txt", "wishlist.txt", "series-sobrants.json", "actualitzat.json", "anterior.json")
+        or (r.startswith("series/") and r.endswith(".txt"))
+        for r, _ in files
+    )
+    if not recognized:
+        raise ValueError(t("Aquest fitxer no és una còpia d'aquest tauler."))
+    DADES.mkdir(parents=True, exist_ok=True)
+    tmp_dir = Path(tempfile.mkdtemp(dir=DADES.parent))
+    try:
+        tmp_root = tmp_dir.resolve()
+        for rel, data in files:
+            stage = (tmp_dir / rel).resolve()
+            if not stage.is_relative_to(tmp_root):
+                raise ValueError(t("Aquest fitxer no és una còpia d'aquest tauler."))
+            stage.parent.mkdir(parents=True, exist_ok=True)
+            stage.write_bytes(data)
+        series_dir = DADES / "series"
+        if series_dir.is_dir():
+            for old_f in series_dir.glob("*.txt"):
+                old_f.unlink()
+        for rel, _ in files:
+            dst = DADES / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(tmp_dir / rel, dst)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    reload_config()
+    run()
+    return len(files)
+
+
 def do_action(action, body):
     """El que fan els botons del tauler. S'executa en un procés nou, sempre amb la versió actual del codi."""
     if action == "rebut":
@@ -1802,6 +2257,12 @@ def do_action(action, body):
     elif action == "refa":
         pass  # només tornar a fer el tauler (main() ho fa després de cada acció)
     elif action == "novetats":  # «Actualitzar el tauler»: quants fitxers han canviat a GitHub ("" si cap); el tauler es refà igualment
+        if FROZEN:
+            try:
+                info = release_exe_info()
+                return info[0] if info else ""
+            except (OSError, ValueError):
+                return ""
         if (DIR / ".git").exists():  # repositori git local: git pull sense barrejar res (--ff-only), i si ha baixat codi, el tauler es refà amb el nou
             import subprocess
             try:
@@ -1817,6 +2278,9 @@ def do_action(action, body):
             return ""  # sense connexió a internet, es tracta com si no hi hagués novetats
         return str(n) if n else ""
     elif action == "actualitza":  # posa la darrera versió publicada; dades/ no es toca mai, i no s'esborra res
+        if FROZEN:
+            actualitza_exe()
+            return ""
         if (DIR / ".git").exists():
             raise ValueError(t("Aquesta carpeta és una còpia de git: posa-la al dia amb git pull."))
         files = github_files()
@@ -1830,14 +2294,12 @@ def do_action(action, body):
         raise ValueError(t("No sé fer «{action}».", action=action))
 
 
-def serve(port=PORT):
-    """Servidor del tauler a http://127.0.0.1:<port> per als botons. Es queda engegat en segon pla.
-    Només n'hi pot haver un; si n'hi ha un de vell (codi anterior), el tanca i en posa un de nou."""
+def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=False):
+    """Engega el servidor HTTP a 127.0.0.1:<port> en segon pla i el retorna (None si el port ja té un servidor igual)."""
     import socket
     import subprocess
     import threading
     import urllib.request
-    import webbrowser
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
     class Server(ThreadingHTTPServer):
@@ -1879,6 +2341,13 @@ def serve(port=PORT):
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_html(self, body):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def host_ok(self):
             """Una web de fora que fes «DNS rebinding» arribaria aquí amb el seu nom al Host: la rebutgem."""
             if self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}"):
@@ -1908,11 +2377,35 @@ def serve(port=PORT):
             last_seen[0] = time.monotonic()
             path = self.path.split("?")[0]
             if path == "/ping":  # el tauler obert (cada 20 s), o un servidor nou, pregunta si n'hi ha un
-                tauler = DIR / "dashboard.html"  # d: quan es va refer el tauler, perquè una pestanya vella ho sàpiga
-                return self.reply({"ok": True, "v": VERSION, "d": str(tauler.stat().st_mtime_ns) if tauler.exists() else ""}, cors=True)
+                return self.reply({"ok": True, "v": VERSION, "d": str(DASH.stat().st_mtime_ns) if DASH.exists() else ""}, cors=True)
+            if path == "/estat":
+                return self.reply({"ok": True, "data": read_state()})
+            if path == "/copia":
+                with busy:
+                    body = make_backup_zip()
+                fname = f"mudae-copia-{dt.date.today().isoformat()}.zip"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path not in PUBLIC:  # res de dades/ ni el codi: només el tauler i l'ajudant
                 return self.send_error(404)
-            super().do_GET()
+            if path == "/dashboard.html":
+                with busy:
+                    if not DASH.exists():
+                        run()
+                    html_text = DASH.read_text(encoding="utf-8")
+                state_js = json.dumps(read_state(), ensure_ascii=False).replace("</", r"<\/")
+                html_text = re.sub(
+                    r"/\*STATE_START\*/.*?/\*STATE_END\*/",
+                    lambda _: f"/*STATE_START*/{state_js}/*STATE_END*/",
+                    html_text, count=1, flags=re.S,
+                )
+                return self._send_html(html_text.encode("utf-8"))
+            return self._send_html((APP_DIR / path.lstrip("/")).read_bytes())
 
         def do_POST(self):
             if not self.host_ok():
@@ -1932,11 +2425,89 @@ def serve(port=PORT):
                 return self.send_error(400)
             if self.path == "/quit":  # un servidor més nou vol el port
                 self.reply({"ok": True})
-                return threading.Thread(target=httpd.shutdown, daemon=True).start()
+                def _stop():
+                    httpd.shutdown()
+                    if on_quit:
+                        on_quit()
+                return threading.Thread(target=_stop, daemon=True).start()
+            if self.path == "/estat":
+                try:
+                    data = json.loads(raw or "{}")
+                    with busy:
+                        save_state(data.get("data"))
+                    return self.reply({"ok": True})
+                except (ValueError, OSError) as ex:
+                    return self.reply({"ok": False, "error": str(ex)})
+            if self.path == "/restaura":
+                try:
+                    data = json.loads(raw or "{}")
+                    zip_bytes = base64.b64decode(str(data.get("zip_b64") or ""), validate=True)
+                    with busy:
+                        n = restore_backup_zip(zip_bytes)
+                    return self.reply({"ok": True, "n": n})
+                except (ValueError, OSError) as ex:
+                    return self.reply({"ok": False, "error": str(ex)})
+            if self.path == "/configura":
+                try:
+                    data = json.loads(raw or "{}")
+                    with busy:
+                        configure(str(data.get("user") or ""), str(data.get("server") or ""), str(data.get("lang") or "en"), shortcut=False)
+                        run()
+                    return self.reply({"ok": True})
+                except (ValueError, OSError) as ex:
+                    return self.reply({"ok": False, "error": str(ex)})
+            if self.path == "/obrir-dades":
+                try:
+                    DADES.mkdir(parents=True, exist_ok=True)
+                    if sys.platform == "win32":
+                        os.startfile(str(DADES))
+                    return self.reply({"ok": True})
+                except OSError as ex:
+                    return self.reply({"ok": False, "error": str(ex)})
+            if self.path == "/migra-exe":
+                try:
+                    with busy:
+                        exe_path = migrate_to_exe()
+                    self.reply({"ok": True, "path": exe_path})
+                    def _launch_and_quit():
+                        time.sleep(0.4)
+                        reobre_exe(Path(exe_path))
+                        httpd.shutdown()
+                        if on_quit:
+                            on_quit()
+                    return threading.Thread(target=_launch_and_quit, daemon=True).start()
+                except (OSError, ValueError) as ex:
+                    return self.reply({"ok": False, "error": str(ex)})
+            action = self.path.strip("/")
+            if FROZEN and action == "actualitza":
+                try:
+                    with busy:
+                        changed = actualitza_exe()
+                    self.reply({"ok": True, "warn": "", "restart_exe": changed})
+                    if changed:
+                        def _restart():
+                            time.sleep(0.4)
+                            reobre_exe(Path(sys.executable))
+                            httpd.shutdown()
+                            if on_quit:
+                                on_quit()
+                        threading.Thread(target=_restart, daemon=True).start()
+                    return
+                except (OSError, ValueError) as ex:
+                    return self.reply({"ok": False, "error": str(ex)})
+            if FROZEN:
+                try:
+                    body = json.loads(raw or "{}")
+                    with busy:
+                        warn = do_action(action, body) or ""
+                        run()
+                    return self.reply({"ok": True, "warn": warn})
+                except (RuntimeError, ValueError, KeyError, OSError) as ex:
+                    return self.reply({"ok": False, "error": str(ex)})
             try:
                 py = Path(sys.executable).with_name("python.exe")
                 with busy:  # una acció cada vegada: dues alhora (dues pestanyes, desar sol + un clic) es trepitjarien els fitxers de dades/
-                    r = subprocess.run([str(py if py.exists() else sys.executable), str(DIR / "mudae.py"), "accio", self.path.strip("/")],
+                    r = subprocess.run([str(py if py.exists() else sys.executable), str(APP_DIR / "mudae.py"), "accio", action],
                                        input=raw, capture_output=True, text=True, encoding="utf-8",
                                        env={**os.environ, "PYTHONIOENCODING": "utf-8"}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 err = (r.stderr.strip().splitlines() or ["Error desconegut"])[-1]
@@ -1949,35 +2520,46 @@ def serve(port=PORT):
                               and (self.path == "/actualitza" or self.path == "/novetats" and not res["warn"]))
             self.reply(res)
             if res["restart"]:
-                subprocess.Popen([sys.executable, str(DIR / "mudae.py"), "tauler"], env={**os.environ, "MUDAE_SENSE_NAVEGADOR": "1"},
+                subprocess.Popen([sys.executable, str(APP_DIR / "mudae.py"), "tauler"], env={**os.environ, "MUDAE_SENSE_NAVEGADOR": "1"},
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
     base = f"http://127.0.0.1:{port}"
+    local_open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     busy = threading.Lock()
     last_seen = [time.monotonic()]
     httpd = None
-    for _ in range(2):
+    attempts = 5 if force_takeover else 2
+    for _ in range(attempts):
         try:
             httpd = Server(("127.0.0.1", port), Handler)  # només aquest ordinador
             break
-        except OSError:  # ja n'hi ha un: si és d'una versió anterior, li demanem que plegui
+        except OSError:  # ja n'hi ha un: si és d'una versió anterior (o force_takeover), li demanem que plegui
             try:
-                v = json.loads(urllib.request.urlopen(base + "/ping", timeout=3).read()).get("v")
-                if v == VERSION:
+                v = json.loads(local_open(base + "/ping", timeout=3).read()).get("v")
+                if v == VERSION and not force_takeover:
                     break
-                urllib.request.urlopen(urllib.request.Request(base + "/quit", data=b"{}", headers={"Content-Type": "application/json"}), timeout=3)
-                time.sleep(1.5)
+                local_open(urllib.request.Request(base + "/quit", data=b"{}", headers={"Content-Type": "application/json"}), timeout=3)
+                time.sleep(0.5 if force_takeover else 1.5)
             except OSError:
-                time.sleep(1.5)
-    if not os.environ.pop("MUDAE_SENSE_NAVEGADOR", None):  # el servidor nou d'una actualització: el tauler ja és obert
-        webbrowser.open(base + "/dashboard.html")
-    if httpd:
+                time.sleep(0.5 if force_takeover else 1.5)
+    if httpd and use_watchdog:
         def watchdog():  # sense notícies del tauler (pestanya tancada), el servidor plega sol
             while True:
                 time.sleep(10)
                 if time.monotonic() - last_seen[0] > IDLE_SECONDS:
                     return httpd.shutdown()
         threading.Thread(target=watchdog, daemon=True).start()
+    return httpd
+
+
+def serve(port=PORT, open_browser=True, use_watchdog=True, on_quit=None):
+    """Servidor del tauler a http://127.0.0.1:<port> per als botons. Es queda engegat en segon pla.
+    Només n'hi pot haver un; si n'hi ha un de vell (codi anterior), el tanca i en posa un de nou."""
+    import webbrowser
+    httpd = start_server(port=port, use_watchdog=use_watchdog, on_quit=on_quit)
+    if open_browser and not os.environ.pop("MUDAE_SENSE_NAVEGADOR", None):  # el servidor nou d'una actualització: el tauler ja és obert
+        webbrowser.open(f"http://127.0.0.1:{port}/dashboard.html")
+    if httpd:
         httpd.serve_forever()
         httpd.server_close()
 
@@ -1987,7 +2569,10 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     args = sys.argv[1:]
     if args[:1] == ["configura"]:  # Configura.bat: python mudae.py configura <usuari> [servidor] [idioma]
-        return configure(*(args[1:4] or [""]))
+        try:
+            return configure(*(args[1:4] or [""]))
+        except ValueError as ex:
+            sys.exit(str(ex))
     if args[:1] == ["tauler"]:  # només el servidor (Actualitza.bat el llança en segon pla)
         return serve()
     try:

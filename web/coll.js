@@ -18,7 +18,7 @@ function draw() {
     r.classList.toggle('on', on && !album.hidden); r.setAttribute('aria-expanded', String(on && !album.hidden));
     if (on) r.after(album);  // l'àlbum s'obre just sota la barra que has clicat, no a baix de tot
   });
-  chips.innerHTML = [...list].sort((a, b) => ORDER[kind(a)] - ORDER[kind(b)] || a.n.localeCompare(b.n))
+  chips.innerHTML = list.toSorted((a, b) => ORDER[kind(a)] - ORDER[kind(b)] || a.n.localeCompare(b.n))
     .filter(c => !(hide.checked && c.st === 'Meu')).map(c => {
       const k = kind(c);
       const tip = { mine: T('Teu'), other: T('De {o}: per intercanviar', { o: c.o }), wish: T('Lliure i a la teva wishlist'),
@@ -29,6 +29,13 @@ function draw() {
       const sel = got.has(c.n);
       return `<button type="button" class="ch ${k} pick${sel ? ' sel' : ''}" data-pick="${esc(c.n)}" aria-pressed="${sel}" data-tip="${esc(tip + ' · ' + T('clica si ja el tens'))}">${sel ? '✓ ' : ''}${inner}</button>`;
     }).join('') || '<span class="muted">' + esc(T('Ja els tens tots.')) + '</span>';
+  const freeNames = list.toSorted((a, b) => ORDER[kind(a)] - ORDER[kind(b)] || a.n.localeCompare(b.n))
+    .filter(c => c.st === 'Lliure').slice(0, 10).map(c => c.n);
+  const wishBtn = document.getElementById('collWishBtn');
+  if (wishBtn) {
+    wishBtn.hidden = !freeNames.length;
+    wishBtn.dataset.copy = freeNames.length ? '$wish ' + freeNames.join(' $ ') : '';
+  }
   gotBar.hidden = !got.size;
   gotCount.textContent = got.size === 1 ? T('1 personatge seleccionat') : T('{n} personatges seleccionats', { n: got.size });
 }
@@ -82,11 +89,40 @@ function sortBars() {
 }
 try { const v = localStorage.getItem('mudae-collSort'); if (v in SORTS) sortSel.value = v; } catch (e) {}
 sortSel.onchange = () => { try { localStorage.setItem('mudae-collSort', sortSel.value); } catch (e) {} sortBars(); };
-// cercador de col·leccions (amb moltes sèries): amaga les barres que no hi coincideixen, i l'àlbum si la seva queda amagada
-const collQ = document.getElementById('collQ');
-collQ.oninput = () => {
+// cercador i filtres ràpids de col·leccions
+const collQ = document.getElementById('collQ'), collShown = document.getElementById('collShown');
+const filterBtns = [...document.querySelectorAll('#collFilters .fpill')];
+let collFilter = 'all';
+try { const f = localStorage.getItem('mudae-collFilter'); if (filterBtns.some(b => b.dataset.filter === f)) collFilter = f; } catch (e) {}
+function applyFilters() {
   const q = collQ.value.trim().toLowerCase();
-  barsBox.querySelectorAll('.row[data-serie]').forEach(r => { r.hidden = !!q && !r.dataset.serie.toLowerCase().includes(q); });
+  const rows = [...barsBox.querySelectorAll('.row[data-serie]')];
+  let vis = 0;
+  rows.forEach(r => {
+    const m = +r.dataset.mine, t = +r.dataset.total || 1, pct = m / t;
+    const okF = collFilter === 'all' || (collFilter === 'inc' && m < t) || (collFilter === 'near' && m < t && pct >= 0.75)
+      || (collFilter === 'done' && m >= t) || (collFilter === 'spec' && r.dataset.spec === '1');
+    const okQ = !q || r.dataset.serie.toLowerCase().includes(q);
+    r.hidden = !(okF && okQ);
+    if (!r.hidden) vis++;
+  });
+  filterBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === collFilter)));
+  if (collShown) collShown.textContent = rows.length ? (vis === rows.length ? T('{n} sèries', { n: rows.length }) : T('{a} de {b} sèries', { a: vis, b: rows.length })) : '';
   const on = barsBox.querySelector('.row.on'); if (on && on.hidden) { album.hidden = true; draw(); }
+}
+filterBtns.forEach(b => {
+  b.onclick = () => {
+    collFilter = b.dataset.filter;
+    try { localStorage.setItem('mudae-collFilter', collFilter); } catch (e) {}
+    applyFilters();
+  };
+});
+collQ.oninput = applyFilters;
+window.openSerie = s => {
+  if (!(s in COLL)) return;
+  if (collFilter !== 'all' || collQ.value) { collFilter = 'all'; collQ.value = ''; applyFilters(); }
+  album.hidden = true;
+  show(s);
 };
 sortBars();
+applyFilters();

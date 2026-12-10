@@ -3,7 +3,7 @@
 const RARE = [T('Comú'), T('Poc comú'), T('Rar'), T('Molt rar'), T('Llegendari'), T('Ultraentitat o paradoxa')];
 const PD_ORDER = ['1', '2', '3', '4', '5', '6', 'U', 'P'];
 const pdNum = t => +String(t).replace(/\D/g, '');
-const pdSort = ks => [...ks].sort((a, b) => {
+const pdSort = ks => ks.toSorted((a, b) => {
   const ia = PD_ORDER.indexOf(a), ib = PD_ORDER.indexOf(b);
   if (ia !== -1 && ib !== -1) return ia - ib;
   if (ia !== -1) return -1;

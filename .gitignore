@@ -7,6 +7,9 @@ dashboard.html
 
 # Generat
 dist/
+build/
+MudaeDashboard.exe
+*.spec
 *.zip
 __pycache__/
 

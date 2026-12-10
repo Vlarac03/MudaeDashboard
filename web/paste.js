@@ -85,14 +85,14 @@ function askShow(check, msg) {
   document.getElementById('askOk').disabled = updBtn.disabled && !isNew;
   ask.hidden = false;
 }
-document.getElementById('askNo').onclick = () => { askHide(); txt.value = ''; syncUpd(); tuMsg.innerHTML = ''; updMsg.innerHTML = ''; };
+document.getElementById('askNo').onclick = () => { askHide(); txt.value = ''; syncUpd(); tuMsg.replaceChildren(); updMsg.replaceChildren(); };
 document.getElementById('askOk').onclick = async () => {
   if (!askName.hidden) { newIn.value = askName.value; serieSel.value = '__new__'; syncUpd(); }
   askHide(); tuMsg.innerHTML = '<span class="tag">' + esc(T('Desant…')) + '</span>';
   await updBtn.onclick();  // si va bé, la pàgina es recarrega; si no, l'error surt aquí
   if (updMsg.querySelector('.bad')) tuMsg.innerHTML = updMsg.innerHTML;
 };
-askName.addEventListener('keydown', ev => { if (ev.key === 'Enter') document.getElementById('askOk').click(); });
+askName.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); document.getElementById('askOk').click(); } });
 function pasteAll(text, area = tuText, msg = tuMsg) {
   askHide();
   pasteOne(text, area, msg);

@@ -32,7 +32,7 @@ function recTop(scope, n) {
   const code = {}, names = scope === '*' ? Object.keys(GENCHAR) : GENCHAR[scope] ? [scope] : [];
   for (const s of names) for (const [nm, c] of Object.entries(GENCHAR[s])) if (!(nm in code)) code[nm] = c;
   if (!Object.keys(code).length) return { none: true };
-  const top = [...keys].sort((a, b) => b[1] - a[1]).filter(([nm]) => scope === '*' || nm in code).slice(0, n);
+  const top = keys.toSorted((a, b) => b[1] - a[1]).filter(([nm]) => scope === '*' || nm in code).slice(0, n);
   const cnt = { h: 0, w: 0, x: 0, u: 0 };
   for (const [nm] of top) cnt[code[nm] || 'u']++;
   if (!top.length) return { nomine: true };

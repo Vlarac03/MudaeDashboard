@@ -10,7 +10,7 @@ OUT = ROOT / "dist" / "Mudae-dashboard.zip"
 FILES = ["mudae.py", "i18n.py", "oc.html", "oq.html", "Actualitza.bat", "Configura.bat",
          "README.md", "README.ca.md", "README.es.md", "docs/guide.md", "docs/guide.ca.md", "docs/guide.es.md", "LICENSE",
          "icones/tauler.ico", "assets/icona-256.png", "assets/tauler.png", "assets/col-leccions.png", "assets/cercador.png"]
-PERSONAL = (".xlsx", "dashboard.html", "harem.txt", "wishlist.txt", "config.json", "historial.csv", "actualitzat.json", "anterior.json",
+PERSONAL = (".xlsx", "dashboard.html", "harem.txt", "wishlist.txt", "config.json", "estat.json", "historial.csv", "actualitzat.json", "anterior.json",
             "series-sobrants.json", "especials.json", "mudae.ico", "hypixel")
 
 OUT.parent.mkdir(exist_ok=True)

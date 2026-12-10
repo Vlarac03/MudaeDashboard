@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v1.0 and this publishes the release with Mudae-dashboard.zip.
-# The dashboard's «Refresh dashboard» button only installs published releases, checking the ZIP's sha256.
+# Push a tag like v2.0.0 and this publishes the release with Mudae-dashboard.zip and MudaeDashboard.exe.
+# The dashboard's «Refresh dashboard» button only installs published releases, checking the asset sha256.
 on:
   push:
     tags: ['v*']
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  test-and-zip:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,37 @@ jobs:
           node tests/test_paste.mjs
       - name: Build release ZIP
         run: python tools/fer_zip.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-zip
+          path: dist/Mudae-dashboard.zip
+
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install build dependencies
+        run: python -m pip install pywebview pyinstaller
+      - name: Build Windows executable
+        shell: pwsh
+        run: ./build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-exe
+          path: MudaeDashboard.exe
+
+  release:
+    needs: [test-and-zip, build-exe]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/Mudae-dashboard.zip --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" artifacts/Mudae-dashboard.zip artifacts/MudaeDashboard.exe --title "$GITHUB_REF_NAME" --generate-notes
