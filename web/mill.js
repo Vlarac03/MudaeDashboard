@@ -343,8 +343,11 @@ function millDraw() {
     + (fxOf(rec) ? `<br><span class="muted" style="font-size:13px">${esc(fxOf(rec))}</span>` : '');
   if (tw >= 100) html = esc(T('Tens les 100 torres: és el màxim de Mudae. La kakera, als kakeraloots ($kl).'));  // wiki «Kakera Tower/Prices»
   $id('towerNext').innerHTML = html;
-  // esferes: els nivells del personatge que has enganxat
-  $id('perkWho').textContent = M.opp ? T('Nivells de {name}', { name: M.opp.name || '?' }) : T('Enganxa un $opp <personatge> per veure-hi els nivells');
+  // esferes: els nivells del personatge que has enganxat (o els que tenen la 10 del $mmz10+s)
+  const has10 = Object.entries(M.opps || {}).filter(([, lv]) => lv[9] >= 1).map(([n]) => n);
+  $id('perkWho').textContent = M.opp ? T('Nivells de {name}', { name: M.opp.name || '?' })
+    : has10.length ? T('Amb la millora 10: {n} (+{e} esferes al primer $oh del dia)', { n: has10.length, e: p10Spheres(has10.length) })
+    : T('Enganxa un $opp <personatge> per veure-hi els nivells');
   document.querySelectorAll('[data-perk]').forEach(el => {
     const v = M.opp ? M.opp.levels[+el.dataset.perk - 1] : undefined;
     el.textContent = v === undefined ? '' : 'LVL ' + v + (+el.dataset.perk <= 5 ? '/6' : '/1');
@@ -360,7 +363,6 @@ function millDraw() {
   // Què val més la pena (wiki de Mudae, «Ourospheres»): la 10 dona +20 esferes cada dia a cada personatge que la té, encara que no et surti,
   // fins a 100 personatges (després, 8), i es paga en 50 dies. Les 1-9 només funcionen quan et surt el personatge: només als que et surten sovint.
   const keyOf = Object.fromEntries(M.keys || []), kOpp = M.opp ? keyOf[M.opp.name] || 0 : 0, often = kOpp >= KEYS_OFTEN;
-  const has10 = Object.entries(M.opps || {}).filter(([, lv]) => lv[9] >= 1).map(([n]) => n);
   const n10 = Math.max(has10.length, BF.oh != null ? p10Count(BF.oh) : 0);  // el $bonus els compta tots, també els que no has enganxat
   // on posar la 10: personatges de les teves col·leccions (no els regalaràs), primer els que tenen més claus
   const mineColl = typeof COLL === 'undefined' ? [] : Object.values(COLL).flat().filter(c => c.st === 'Meu').map(c => c.n);
@@ -390,8 +392,19 @@ function millDraw() {
   const STAGE3 = T('Ja tens la 10 a tots i la botiga al màxim en el que et serveix. Ara, les millores 1-9 als personatges, primer als que et surten més: cada una que posis fa útil un nivell més de la botiga ($os).');
   let perkHtml;
   const R = M.opp && !often && !done10 ? refundPlan(M.opp.levels) : null;
-  if (!M.opp) perkHtml = li(T('Enganxa un $opp <personatge> per veure-hi els nivells'));
-  else if (R) {  // té esferes a les 1-9 i no et surt sovint: millor tornar-les ($or) i posar-les a la 10
+  const hasOpps = Object.keys(M.opps || {}).length > 0;
+  if (!M.opp) {
+    if (!hasOpps) perkHtml = li(T('Enganxa un $opp <personatge> per veure-hi els nivells'));
+    else if (!done10) {
+      perkHtml = put10(cands) || li(pick ? T('Els teus personatges de {s} ja la tenen tots (dels que has enganxat amb el $opp): tria una altra sèrie.', { s: pick })
+        : T('Posa la millora 10 a un altre personatge teu que no regalaràs: $opp <personatge>.'));
+      if (cands.length && M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${cands[0]} · ${T('Millora {n}', { n: 10 })}`, 1000]);
+    } else {
+      perkHtml = li(stage3 ? STAGE3
+        : shopOk ? T('Para de gastar en personatges que no et surten sovint: ara, la botiga d\'esferes ($os).')
+        : T('Aquest no et surt sovint: no hi gastis més. Posa les millores 9, 5, 4, 3 i 2 als que et surten més (mira el $mmy=s); la botiga, després.'));
+    }
+  } else if (R) {  // té esferes a les 1-9 i no et surt sovint: millor tornar-les ($or) i posar-les a la 10
     const name = M.opp.name, budget = R.back + (M.sp || 0);
     perkHtml = `<li><button class="cmd" data-copy="${esc('$or ' + name)}">${esc('$or ' + name)}</button> <b>${esc(T('Reemborsa les esferes'))}</b> · `
       + esc(T("et torna {b} de les {t} que hi has posat (perds el 10 %), també les de la millora 10", { b: fmtK(R.back), t: fmtK(R.total) })) + '</li>'
@@ -413,7 +426,7 @@ function millDraw() {
       perkHtml = li(T('Aquest personatge ja el tens millorat del tot.')) + nextMax.map(n => `<li><button class="cmd" data-copy="${esc('$opp ' + n)}">${esc('$opp ' + n)}</button> <span class="muted" style="font-size:13px">${esc(about(n))}</span></li>`).join('');
     }
   }
-  if (M.opp) {  // per què
+  if (M.opp || hasOpps) {  // per què
     perkHtml += '<li class="muted">' + esc(often
       ? T('Et surt sovint ({n} claus): les millores 1-5 hi valen la pena.', { n: kOpp })
       : stage3 ? STAGE3

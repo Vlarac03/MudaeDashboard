@@ -100,4 +100,5 @@ assert.ok('claim' in readTu(bonusAmic) && 'rt' in readTu(bonusAmic));  // sense 
 assert.equal(bonusLike(bonusAmic), true);  // fins i tot sense la capçalera «Bonos del Jugador»
 assert.equal(bonusLike('1. Bonos del Jugador\n · Rolls por hora: +8'), true);
 assert.equal(bonusLike(tuEs), false);  // el $tu es continua llegint
+assert.deepEqual(readTu('$dailykakera\n$kakerareward'), {});  // $dailykakera no és $daily
 console.log('rutina: totes les proves passen');

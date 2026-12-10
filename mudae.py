@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 EXE_NAME = "MudaeDashboard.exe"
 FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) if FROZEN else Path(__file__).resolve().parent
@@ -788,7 +788,7 @@ def write_setup_page():
   <div class="give-row"><button type="button" class="tab" id="importBtn" data-k="Importar carpeta dades/ existent">{T_("Importar carpeta dades/ existent")}</button></div>
  </div>
 </section>
-<footer class="foot glass">Developed by <a href="https://github.com/Vlarac03" target="_blank" rel="noopener">Vlarac</a> · <span data-k="Tauler de Mudae">{T_("Tauler de Mudae")}</span> · <span data-k="Projecte de fans, no afiliat amb Mudae">{T_("Projecte de fans, no afiliat amb Mudae")}</span></footer>
+<footer class="foot glass">Developed by <a href="https://github.com/Vlarac03" target="_blank" rel="noopener">Vlarac</a> · <span data-k="Tauler de Mudae">{T_("Tauler de Mudae")}</span> v{e(APP_VERSION)} · <span data-k="Projecte de fans, no afiliat amb Mudae">{T_("Projecte de fans, no afiliat amb Mudae")}</span></footer>
 </main>
 <script>
 const I18N_ALL = {js_i18n};
@@ -1017,7 +1017,7 @@ def write_dashboard(d, hist):
  <header class="hdr fu">
   <div class="hdr-l">
    {logo}
-   <div><h1 class="logo-name">{e(TITLE_TEXT)}</h1><div class="logo-sub">{T_("Dades del {date}", date=f"{dt.datetime.now():%d/%m/%Y %H:%M}")}</div></div>
+   <div><h1 class="logo-name">{e(TITLE_TEXT)}</h1><div class="logo-sub">v{e(APP_VERSION)} · {T_("Dades del {date}", date=f"{dt.datetime.now():%d/%m/%Y %H:%M}")}</div></div>
   </div>
  </header>
  <nav class="nav" role="tablist" aria-label="{T_("Seccions")}">{"".join(
@@ -1241,7 +1241,7 @@ def write_dashboard(d, hist):
  <input type="search" id="ordQ" spellcheck="false" autocomplete="off" aria-label="{T_("Busca una ordre")}" placeholder="{T_("Busca una ordre: wish, kakera, $tu…")}"></div>
  <div class="ogrid">{ordres}</div><p class="muted" id="ordNone" style="margin:0;font-size:14px" hidden>{T_("Cap ordre amb aquest text.")}</p></section>
 </div>
-<footer class="foot glass">Developed by <a href="https://github.com/Vlarac03" target="_blank" rel="noopener">Vlarac</a> · {T_("Tauler de Mudae")} · {T_("Projecte de fans, no afiliat amb Mudae")}</footer>
+<footer class="foot glass">Developed by <a href="https://github.com/Vlarac03" target="_blank" rel="noopener">Vlarac</a> · {T_("Tauler de Mudae")} v{e(APP_VERSION)} · {T_("Projecte de fans, no afiliat amb Mudae")}</footer>
 </div></main><div id="tip"></div><div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script>{JS_HEAD.replace("__I18N__", js(STRINGS.get(LANG, {}))).replace("__STATE__", js(read_state()))}
 // Botons «Ja són meus» i «Alliberar» (algú se n'ha divorciat) dels intercanvis: només funcionen amb el servidor local engegat

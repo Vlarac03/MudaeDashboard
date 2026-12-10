@@ -63,7 +63,7 @@ function readTu(text) {
     const low = l.toLowerCase(), n = re => { const m = l.match(re); return m ? +m[1] : null; };
     if (/reclamar|\bclaim/.test(low)) set('claim', no(l) ? mins(l) || true : 0);
     else if (n(/(\d+)\s*rolls?\b/i) !== null) { set('rollsN', n(/(\d+)\s*rolls?\b/i)); if (mins(l)) set('rollsIn', mins(l)); }
-    else if (/\$daily/.test(low)) set('daily', wait(l));
+    else if (/\$daily\b/.test(low)) set('daily', wait(l));
     else if (/reinicio|reset/.test(low)) set('rollsIn', mins(l));  // «El siguiente reinicio será en 18 min.»: les tirades
     else if (/kakera/.test(low) && /reacc|react/.test(low)) set('kakera', no(l) ? mins(l) || true : 0);
     else if (/\$rt\b/.test(low)) set('rt', wait(l));

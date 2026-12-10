@@ -272,4 +272,54 @@ let cum = 0; for (let b = 0; b < 1200; b++) { cum += cost(b); if (b === 11) asse
 assert.equal(cum, 17295240000);  // acumulat fins al pis 1.200, com diu la taula
 assert.equal(pdSumrare('vlarac\n Krabby x2\n100 / 1.025 - Page 1 / 10'), null);  // una pàgina del $pd no és el sumrare
 assert.equal(pdSumrare('Castle 5/8'), null);
+// mostra completa de $k en castellà (totes les insígnies al màxim, $dailykakera, $setrare, claim/like rank): no s'ha de prendre per un $tu
+const kEsFull = `¿Cómo coleccionar kakera en el servidor? (Cambie las opciones con $togglekakera)\n$dailykakera\nReacciona en los :kakera: que pueden aparecer en ciertas rolls ya reclamados. ($setrare)\nDivorciate de un personaje con $divorce. (cantidad depende en claim/like rank Y número de personajes ya reclamados)\nIntercambia con otros jugadores. ($me con <número> ka, o usando $givekakera)\nRecolecta llaves ($infokeys)\n\nTienes 55.171:kakera:!\n\nConvierte tu kakera en insignias de poder:\n:BronzeIV: Bronze IV · ¡Máximo alcanzado!\n:SilverIV: Silver IV · ¡Máximo alcanzado!\n:GoldIV: Gold IV · ¡Máximo alcanzado!\n:SapphireIV: Sapphire IV · ¡Máximo alcanzado!\n:RubyIV: Ruby IV · ¡Máximo alcanzado!\n:EmeraldIV: Emerald IV · ¡Máximo alcanzado!\n:DiamondIV: Diamond IV · ¡Máximo alcanzado!\n\nKakeratower: $kt\nKakeraloots: $infokl\n\nDesbloquea un nivel con $bronze, $silver...\nEscribe $kakerareward para ver más detalles de las recompensas.`;
+assert.deepEqual(readMudae(kEsFull, 5000), { b: Object.fromEntries(BADGES.map(([n]) => [n, 4])), bp: {}, k: 55171 });
+assert.equal(notTu(kEsFull), true);
+// millDraw recomana la millora 10 i avisa a Avui quan M.opps ve del $mmz10+s (sense M.opp) i hi ha esferes disponibles
+{
+  let floors = [];
+  const makeEl = (tag = 'div') => ({
+    tagName: tag, innerHTML: '', textContent: '', hidden: false, value: '', checked: false, style: {}, dataset: {},
+    className: '', children: [], options: [], add(o) { this.options.push(o); },
+    append(...nodes) { this.children.push(...nodes); }, prepend(...nodes) { this.children.unshift(...nodes); },
+    before() {}, insertAdjacentHTML(_pos, html) { this._alertsHtml = (this._alertsHtml || '') + html; },
+    querySelectorAll() { return []; }, querySelector() { return { append() {}, querySelector: sel => floors.find(f => sel.includes(`"${f.dataset.floor}"`)) || null }; },
+    closest() { return null; },
+  });
+  floors = Array.from({ length: 12 }, (_, i) => {
+    const inp = makeEl('input'); inp.dataset = { floor: String(i + 1) }; inp.nextElementSibling = makeEl('span');
+    inp._li = makeEl('li'); inp.closest = () => inp._li; return inp;
+  });
+  const els = Object.fromEntries(['haremKa', 'millSum', 'millMiss', 'towerBox', 'badgeBox', 'perkBox', 'shopBox',
+    'bonusNext', 'bonusFold', 'bonusAll', 'badgeNext', 'badgeMax', 'kakeraNext', 'millG2', 'v-mill',
+    'towerValue', 'towerNum', 'towerNext', 'perkWho', 'perkOrd', 'perkKeys', 'perkNext', 'perkList',
+    'shopNext', 'alertsList', 'alertsN', 'alertsBox', 'millMsg'].map(id => [id, makeEl()]));
+  const doc = {
+    documentElement: { lang: 'ca' },
+    getElementById: id => els[id] || makeEl(),
+    querySelectorAll: sel => sel === 'input[data-floor]' ? floors : [],
+    addEventListener: () => {}, dispatchEvent: () => {},
+  };
+  const win = { Event: function (n) { this.type = n; } };
+  const millState = { b: Object.fromEntries(BADGES.map(([n]) => [n, 4])), f: [], tv: 5000, sp: 2848, opps: { Eevee: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } };
+  const millJs = js.replace('__BADGES__', JSON.stringify(BADGES)).replace('__PLAN__', '[]')
+    .replace('__TOWER__', JSON.stringify(TOWER)).replace('__PORD__', JSON.stringify(PORD))
+    .replace('__SORD__', '[2,4,9,5,3,1,8,6,7,10]').replace('__PDESC__', JSON.stringify(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, `P${i + 1}`]))))
+    .replace('__SDESC__', '{}');
+  const millCtx = {
+    document: doc, window: win, Event: win.Event, Option: function (t, v) { this.text = t; this.value = v; },
+    localStorage: { getItem: k => k === 'mudae-millores' ? JSON.stringify(millState) : null, setItem: () => {} },
+    T: (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, v) => p[v]),
+    esc: s => String(s).replace(/</g, '&lt;').replace(/"/g, '&quot;'),
+    foldOpen: () => false,
+    COLL: { 'Harry Potter': [{ n: 'Harry Potter', st: 'Meu' }, { n: 'Hermione Granger', st: 'Meu' }] },
+    META: {},
+  };
+  new Function(...Object.keys(millCtx), millJs)(...Object.values(millCtx));
+  assert.match(els.perkWho.textContent, /Amb la millora 10: 1/);
+  assert.match(els.perkNext.innerHTML, /\$opp Harry Potter/);
+  assert.match(els.perkNext.innerHTML, /La pots pagar/);
+  assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Harry Potter · Millora 10/);
+}
 console.log('millores: totes les proves passen');
