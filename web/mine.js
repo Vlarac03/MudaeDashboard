@@ -24,7 +24,7 @@ const words = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().spli
 function byWords(term, name) { const a = words(term), b = words(name); return a.length > 0 && b.some((_, i) => a.every((w, j) => b[i + j] === w)); }
 const off = new Set();  // sèries desmarcades; les teves col·leccions comencen desmarcades
 const isOff = s => COLLS.has(s) ? !off.has('+' + s) : off.has(s);
-const kaMap = () => { try { return JSON.parse(localStorage.getItem('mudae-millores') || '{}').ka || {}; } catch (e) { return {}; } };
+const millData = () => { try { return JSON.parse(localStorage.getItem('mudae-millores') || '{}'); } catch (e) { return {}; } };
 let lastChosen = [], lastWho = '';
 function render() {
   const terms = q.value.split(/\n|\$/).map(t => t.trim()).filter(Boolean);  // per línies o el $ de Mudae: hi ha noms amb / i comes
@@ -44,23 +44,26 @@ function render() {
     if (!ss.length && !names.length) missing.push(t);
   }
   if (byName.length) groups.set(BYNAME, byName);
-  const chosen = [], kv = kaMap();
+  const chosen = [], md = millData(), kv = md.ka || {}, keySet = new Set((md.keys || []).map(([n]) => n)), opSet = md.opps || {};
   let html = '';
   for (const [s, list] of groups) {
-    const o = isOff(s);
-    if (!o) list.forEach(c => chosen.includes(c.n) || chosen.push(c.n));
-    html += `<div class="mg${o ? ' off' : ''}"><div class="mg-head"><label><input type="checkbox" data-grp="${esc(s)}" ${o ? '' : 'checked'}>${esc(label(s))} <span class="muted">· ${list.length}</span></label>`
+    const o = isOff(s), sorted = list.toSorted((a, b) => (kv[b.n] || 0) - (kv[a.n] || 0) || a.n.localeCompare(b.n));
+    if (!o) sorted.forEach(c => chosen.includes(c.n) || chosen.push(c.n));
+    html += `<div class="mg${o ? ' off' : ''}"><div class="mg-head"><label><input type="checkbox" data-grp="${esc(s)}" ${o ? '' : 'checked'}>${esc(label(s))} <span class="muted">· ${sorted.length}</span></label>`
       + (COLLS.has(s) ? '<span class="tag accent">' + esc(T('la col·lecciones tu')) + '</span>' : '')
-      + `</div><div class="chips">${list.map(c => `<span class="ch mine">${esc(c.n)}${kv[c.n] ? `<small>${kv[c.n].toLocaleString(document.documentElement.lang)} ka</small>` : ''}</span>`).join('')}</div></div>`;
+      + `</div><div class="chips">${sorted.map(c => `<span class="ch mine">${esc(c.n)}${kv[c.n] ? `<small>${kv[c.n].toLocaleString(document.documentElement.lang)} ka</small>` : ''}</span>`).join('')}</div></div>`;
   }
   if (!groups.size) html += '<p class="muted" style="margin:0">' + esc(T("Cap dels teus personatges és d'aquestes sèries.")) + '</p>';
   if (missing.length) html += '<p class="muted" style="margin:0;font-size:14px">' + esc(T('Sense cap personatge teu: {list}', { list: missing.join(' · ') })) + '</p>';
   if (chosen.length) {
     let who = '@' + T('persona'); try { who = localStorage.getItem('mudae-give-to') || who; } catch (e) {}
     const cmd = `$give ${who} ${chosen.join(' $ ')}`, sumKa = chosen.reduce((s, n) => s + (kv[n] || 0), 0);
+    const risky = chosen.filter(n => (kv[n] || 0) >= 500 || keySet.has(n) || (opSet[n] && opSet[n].some(v => v > 0)));
     lastChosen = chosen; lastWho = who;
     html += `<div class="give"><div class="give-row"><b>${esc(T('Ordre per regalar-los ({n})', { n: chosen.length }))}</b>${sumKa ? ` · <span class="muted">${sumKa.toLocaleString(document.documentElement.lang)} ka</span>` : ''} · ${esc(T('per a'))} <input type="text" id="giveTo" spellcheck="false" autocomplete="off" value="${esc(who)}" aria-label="${esc(T('Per a qui'))}">`
-      + `<button class="copybtn" data-copy="${esc(cmd)}">${esc(T('Copiar ordre'))}</button></div><code>${esc(cmd)}</code>`
+      + `<button class="copybtn" data-copy="${esc(cmd)}">${esc(T('Copiar ordre'))}</button></div>`
+      + (risky.length ? `<div class="give-row"><span class="tag bad">${esc(T('Atenció'))}</span><span>${esc(T('Inclou personatges valuosos o millorats: {list}', { list: risky.slice(0, 5).join(', ') + (risky.length > 5 ? '…' : '') }))}</span></div>` : '')
+      + `<code>${esc(cmd)}</code>`
       + '<span class="muted" style="font-size:13px">' + esc(T("Un regal no es pot desfer: revisa la llista abans de confirmar a Mudae. Si en són molts, potser l'hauràs de dividir.")) + '</span>'
       + '<div class="give-row"><span>' + esc(T("Quan Mudae t'hagi confirmat el regal:")) + '</span><button class="primary" id="gaveBtn">' + esc(T('Ja els he donat')) + '</button><span id="gaveMsg" role="status"></span></div></div>';
   }
@@ -140,6 +143,30 @@ fDel.addEventListener('click', () => {
   try { localStorage.setItem('mudae-friends', JSON.stringify(friends)); } catch (e) {}
   q.value = ''; fillFriends(); render(); fMsg.textContent = T('Llista de {who} esborrada.', { who: n });
 });
+function drawTopSob() {
+  const head = document.getElementById('topSobHead'), body = document.getElementById('topSobBody');
+  if (!head || !body) return;
+  const md = millData(), kv = md.ka || null, keys = Object.fromEntries(md.keys || []), opps = md.opps || {};
+  const sobs = MINE.filter(c => !COLLS.has(c.s));
+  if (!kv) {
+    head.textContent = '$mmk=s';
+    body.innerHTML = '<p class="muted" style="margin:0">' + esc(T('Enganxa el $mmk=s a la barra de dalt per veure el valor dels teus sobrants.')) + '</p>';
+    return;
+  }
+  const ranked = sobs.toSorted((a, b) => (kv[b.n] || 0) - (kv[a.n] || 0) || a.n.localeCompare(b.n));
+  const sumKa = ranked.reduce((s, c) => s + (kv[c.n] || 0), 0);
+  head.textContent = T('{n} sobrants · {ka} ka', { n: ranked.length, ka: sumKa.toLocaleString(document.documentElement.lang) });
+  body.innerHTML = '<table>' + ranked.slice(0, 25).map(c => {
+    const notes = [];
+    if (keys[c.n]) notes.push(keys[c.n] === 1 ? T('1 clau') : T('{n} claus', { n: keys[c.n] }));
+    if (opps[c.n] && opps[c.n].some(v => v > 0)) notes.push(T('esferes'));
+    const tag = notes.length ? ` <span class="tag bad">${esc(notes.join(' · '))}</span>` : '';
+    return `<tr><td><b>${esc(c.n)}</b> <span class="muted" style="font-size:12.5px">· ${esc(label(c.s))}</span>${tag}</td>`
+      + `<td class="num">${kv[c.n] ? kv[c.n].toLocaleString(document.documentElement.lang) + ' ka' : '—'}</td>`
+      + `<td style="text-align:right"><button class="cmd" data-copy="${esc('$divorce ' + c.n)}">$divorce</button></td></tr>`;
+  }).join('') + '</table>';
+}
 fillFriends();
 render();
-document.addEventListener('mudae-mill', render);
+drawTopSob();
+document.addEventListener('mudae-mill', () => { render(); drawTopSob(); });

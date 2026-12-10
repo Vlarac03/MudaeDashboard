@@ -238,7 +238,7 @@ function staleAlerts() {
     const ser = Object.entries(META.series || {}).sort((a, b) => a[1].localeCompare(b[1]))[0];
     const sd = ser ? days(ser[1]) : null;
     const weekly = [...(sd !== null && sd >= 7 ? ['$imaa+os'] : []),
-      ...Object.entries(M.at || {}).filter(([, t]) => Math.floor((Date.now() - t) / 864e5) >= 7).map(([c]) => c)];
+      ...Object.entries(M.at || {}).filter(([, t]) => Math.floor((Date.now() - t) / 864e5) >= 7).map(([c]) => c === '$opp' ? '$mmz10+s' : c)];
     if (weekly.length) {
       rows.push(`<li class="stale-alert"><span class="tag">${esc(T('Setmanal'))}</span><span>${esc(T('Toca posar al dia (fa més de 7 dies): {list}', { list: weekly.join(' · ') }))}</span><button type="button" class="go" data-goto="mill">${esc(T('Millores'))} →</button></li>`);
       noti.push(weekly.join(', '));
@@ -371,8 +371,8 @@ function millDraw() {
   if (typeof COLL !== 'undefined') for (const [s, list] of Object.entries(COLL)) for (const c of list) if (c.st === 'Meu') serOf[c.n] ||= s;
   const ordSel = $id('perkOrd'), pick = ordSel.value, inPick = new Set(pick && COLL[pick] ? COLL[pick].map(c => c.n) : []);
   const cands = Object.keys(serOf).filter(n => !has10.includes(n) && n !== (M.opp && M.opp.name) && (!pick || inPick.has(n)))
-    .sort((a, b) => (keyOf[b] || 0) - (keyOf[a] || 0) || serOf[a].localeCompare(serOf[b]) || a.localeCompare(b)).slice(0, 3);
-  const about = n => [serOf[n], M.keys ? (keyOf[n] === 1 ? T('1 clau') : T('{n} claus', { n: keyOf[n] || 0 })) : ''].filter(Boolean).join(' · ');
+    .sort((a, b) => (keyOf[b] || 0) - (keyOf[a] || 0) || ((M.ka && M.ka[b]) || 0) - ((M.ka && M.ka[a]) || 0) || serOf[a].localeCompare(serOf[b]) || a.localeCompare(b)).slice(0, 3);
+  const about = n => [serOf[n], M.keys ? (keyOf[n] === 1 ? T('1 clau') : T('{n} claus', { n: keyOf[n] || 0 })) : '', M.ka && M.ka[n] ? fmtK(M.ka[n]) + ' ka' : ''].filter(Boolean).join(' · ');
   // la millora 10 a uns quants personatges, amb el que costen sumades i si les pots pagar amb `budget` esferes
   const put10 = (names, budget) => names.map((n, i) => `<li><button class="cmd" data-copy="${esc('$opp ' + n)}">${esc('$opp ' + n)}</button> <b>${esc(T('Millora {n}', { n: 10 }))}</b> · ${fmtK(1000)}`
     + (about(n) ? ` <span class="muted" style="font-size:13px">· ${esc(about(n))}</span>` : '')
@@ -422,7 +422,7 @@ function millDraw() {
   }
   const top5 = (M.keys || []).slice(0, 5);
   $id('perkKeys').innerHTML = !M.keys ? esc(T('Enganxa el $mmy=s per saber quins et surten més.'))
-    : top5.map(([name, n]) => `<button class="cmd" data-copy="${esc('$opp ' + name)}">${esc(name)}</button> <span class="muted" style="font-size:13px">${esc(n === 1 ? T('1 clau') : T('{n} claus', { n }))}</span>`).join('<br>')
+    : top5.map(([name, n]) => `<button class="cmd" data-copy="${esc('$opp ' + name)}">${esc(name)}</button> <span class="muted" style="font-size:13px">${esc((n === 1 ? T('1 clau') : T('{n} claus', { n })) + (M.ka && M.ka[name] ? ' · ' + fmtK(M.ka[name]) + ' ka' : ''))}</span>`).join('<br>')
       + (top5.length && top5[0][1] < KEYS_OFTEN ? '<br><span class="muted" style="font-size:13px">' + esc(T('Encara cap no et surt prou: de moment, la millora 10.')) + '</span>' : '');
   $id('perkNext').innerHTML = perkHtml;
   // els personatges que has enganxat amb el $opp (Mudae no té cap llista dels millorats)

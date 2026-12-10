@@ -782,6 +782,11 @@ ES = {
     "Wishlist ({n} d)": "Wishlist ({n} d)",
     "quins personatges tenen la millora 10 (llista sencera per privat)": "qué personajes tienen la mejora 10 (lista entera por privado)",
     "valor de kakera de cada personatge (per privat)": "valor de kakera de cada personaje (por privado)",
+    "Enganxa el $mmk=s a la barra de dalt per veure el valor dels teus sobrants.": "Pega el $mmk=s en la barra de arriba para ver el valor de tus sobrantes.",
+    "Inclou personatges valuosos o millorats: {list}": "Incluye personajes valiosos o mejorados: {list}",
+    "Sobrants més valuosos": "Sobrantes más valiosos",
+    "esferes": "esferas",
+    "{n} sobrants · {ka} ka": "{n} sobrantes · {ka} ka",
 }
 
 EN = {
@@ -1562,6 +1567,11 @@ EN = {
     "Wishlist ({n} d)": "Wishlist ({n}d)",
     "quins personatges tenen la millora 10 (llista sencera per privat)": "which characters have perk 10 (full DM list)",
     "valor de kakera de cada personatge (per privat)": "kakera value of each character (in DMs)",
+    "Enganxa el $mmk=s a la barra de dalt per veure el valor dels teus sobrants.": "Paste $mmk=s in the top bar to see the value of your extras.",
+    "Inclou personatges valuosos o millorats: {list}": "Includes valuable or upgraded characters: {list}",
+    "Sobrants més valuosos": "Most valuable extras",
+    "esferes": "spheres",
+    "{n} sobrants · {ka} ka": "{n} extras · {ka} ka",
 }
 
 STRINGS = {"es": ES, "en": EN}

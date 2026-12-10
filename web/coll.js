@@ -11,15 +11,15 @@ if (!cur) document.querySelector('#coll .bars').innerHTML =
 try { const saved = localStorage.getItem('mudae-coll'); if (saved in COLL) cur = saved; hide.checked = localStorage.getItem('mudae-hide') === '1'; } catch (e) {}
 function draw() {
   if (!cur) return;
-  const list = COLL[cur], mine = list.filter(c => c.st === 'Meu').length;
-  title.textContent = `${cur} · ` + T('{a} de {b}', { a: mine, b: list.length });
+  const kv = kaMap(), list = COLL[cur], mine = list.filter(c => c.st === 'Meu').length;
+  const sumKa = list.reduce((s, c) => s + (c.st === 'Meu' ? (kv[c.n] || 0) : 0), 0);
+  title.textContent = `${cur} · ` + T('{a} de {b}', { a: mine, b: list.length }) + (sumKa ? ' · ' + sumKa.toLocaleString(document.documentElement.lang) + ' ka' : '');
   document.getElementById('albumGen').innerHTML = recLine(cur);
   document.querySelectorAll('.row[data-serie]').forEach(r => {
     const on = r.dataset.serie === cur;
     r.classList.toggle('on', on && !album.hidden); r.setAttribute('aria-expanded', String(on && !album.hidden));
     if (on) r.after(album);  // l'àlbum s'obre just sota la barra que has clicat, no a baix de tot
   });
-  const kv = kaMap();
   chips.innerHTML = list.toSorted((a, b) => ORDER[kind(a)] - ORDER[kind(b)] || a.n.localeCompare(b.n))
     .filter(c => !(hide.checked && c.st === 'Meu')).map(c => {
       const k = kind(c);

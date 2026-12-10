@@ -1151,6 +1151,7 @@ def write_dashboard(d, hist):
  <textarea id="mineQ" rows="3" spellcheck="false" placeholder="Naruto&#10;South Park&#10;full metal alchimist"></textarea>
  <div id="mineOut"></div>
 </section>
+<details class="panel fold" id="topSob" data-fold="topsob"><summary><h2>{T_("Sobrants més valuosos")}</h2><span class="muted" id="topSobHead" style="font-size:13px">$mmk=s</span></summary><div class="fold-body" id="topSobBody"></div></details>
 <div class="g2">
 <details class="panel fold" id="sob" data-fold="sob"><summary><h2>{T_("Sobrants per sèrie")}</h2><span class="muted" style="font-size:13px">{T_("{n} sèries", n=sob_n)}</span></summary><div class="fold-body">{sob}</div></details>
 <section class="panel" id="cls">
