@@ -47,7 +47,7 @@ function drawWl() {
   if (MAX == null) html += note(esc(T('Enganxa el $bonus a la casella d\'Avui per saber quants llocs tens a la wishlist: llavors te\'n triaré els que hi caben.')));
   if (!WL.wl.some(w => w.star && w.ok))
     html += note(esc(T('No tens desig estrella: posa-hi el que vulguis més amb')) + ` <button class="cmd" data-copy="$sw ">$sw &lt;${esc(T('nom'))}&gt;</button>`);
-  if (bad.length || MAX != null) html += note(esc(bad.length || free > 0 ? T('Quan ho hagis fet, enganxa el teu $wl a «Posar al dia».') : T('La wishlist està plena i tot està lliure: res a fer.')));
+  if (bad.length || MAX != null) html += note(esc(bad.length || free > 0 ? T('Quan ho hagis fet, enganxa el teu $wls a «Posar al dia».') : T('La wishlist està plena i tot està lliure: res a fer.')));
   wlBox.innerHTML = html;
 }
 wlBox.addEventListener('change', ev => {

@@ -69,7 +69,7 @@ function recLine(serie) {
     try { localStorage.setItem('mudae-recGoal', goal); localStorage.setItem('mudae-recScope', scopeSel.value); localStorage.setItem('mudae-recTop', topIn.value); } catch (e) {}
     const go = '<button type="button" class="cmd to" data-goto="eines">' + esc(T('Posar al dia')) + ' →</button>';
     if (r.nokeys) {
-      out.innerHTML = '<p class="muted" style="margin:0">' + esc(T('Enganxa el $mmy= per saber quins et surten més.')) + '</p> <button type="button" class="cmd to" data-goto="mill">' + esc(T('Millores')) + ' →</button>';
+      out.innerHTML = '<p class="muted" style="margin:0">' + esc(T('Enganxa el $mmy=s per saber quins et surten més.')) + '</p> <button type="button" class="cmd to" data-goto="mill">' + esc(T('Millores')) + ' →</button>';
       return;
     }
     if (r.none) {

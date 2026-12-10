@@ -3,6 +3,7 @@ const COLL = __DATA__;
 const album = document.querySelector('#coll .album'), chips = document.getElementById('chips'), hide = document.getElementById('hideMine'), title = document.getElementById('albumTitle');
 const ORDER = { wish: 0, alta: 1, other: 2, free: 3, mine: 4 };  // primer el que et falta
 const kind = c => c.st === 'Meu' ? 'mine' : c.st !== 'Lliure' ? 'other' : c.wl ? 'wish' : c.prio === 'Alta' ? 'alta' : 'free';
+const kaMap = () => { try { return JSON.parse(localStorage.getItem('mudae-millores') || '{}').ka || {}; } catch (e) { return {}; } };
 let cur = Object.keys(COLL)[0];
 // sense cap sèrie, el missatge va on hi hauria les barres: l'àlbum (amagat) es queda, que la resta del codi el fa servir
 if (!cur) document.querySelector('#coll .bars').innerHTML =
@@ -18,13 +19,17 @@ function draw() {
     r.classList.toggle('on', on && !album.hidden); r.setAttribute('aria-expanded', String(on && !album.hidden));
     if (on) r.after(album);  // l'àlbum s'obre just sota la barra que has clicat, no a baix de tot
   });
+  const kv = kaMap();
   chips.innerHTML = list.toSorted((a, b) => ORDER[kind(a)] - ORDER[kind(b)] || a.n.localeCompare(b.n))
     .filter(c => !(hide.checked && c.st === 'Meu')).map(c => {
       const k = kind(c);
       const tip = { mine: T('Teu'), other: T('De {o}: per intercanviar', { o: c.o }), wish: T('Lliure i a la teva wishlist'),
                     alta: T('Lliure · prioritat alta'), free: T('Lliure · prioritat {p}', { p: T(c.prio) }) }[k];
+      if (k === 'mine') {
+        const v = kv[c.n];
+        return `<span class="ch mine" data-tip="${esc(v ? `${T('Teu')} · ${v.toLocaleString(document.documentElement.lang)} ka` : T('Teu'))}">${esc(c.n)}${v ? `<small>${v.toLocaleString(document.documentElement.lang)} ka</small>` : ''}</span>`;
+      }
       const inner = `${k === 'wish' ? '<span class="star">★</span> ' : ''}${esc(c.n)}${k === 'other' ? `<small>${esc(c.o)}</small>` : ''}`;
-      if (k === 'mine') return `<span class="ch mine" data-tip="${esc(T('Teu'))}">${inner}</span>`;
       // els que no tens: clic per seleccionar-los i marcar-los com a aconseguits
       const sel = got.has(c.n);
       return `<button type="button" class="ch ${k} pick${sel ? ' sel' : ''}" data-pick="${esc(c.n)}" aria-pressed="${sel}" data-tip="${esc(tip + ' · ' + T('clica si ja el tens'))}">${sel ? '✓ ' : ''}${inner}</button>`;
@@ -126,3 +131,4 @@ window.openSerie = s => {
 };
 sortBars();
 applyFilters();
+document.addEventListener('mudae-mill', draw);

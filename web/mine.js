@@ -24,6 +24,7 @@ const words = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().spli
 function byWords(term, name) { const a = words(term), b = words(name); return a.length > 0 && b.some((_, i) => a.every((w, j) => b[i + j] === w)); }
 const off = new Set();  // sèries desmarcades; les teves col·leccions comencen desmarcades
 const isOff = s => COLLS.has(s) ? !off.has('+' + s) : off.has(s);
+const kaMap = () => { try { return JSON.parse(localStorage.getItem('mudae-millores') || '{}').ka || {}; } catch (e) { return {}; } };
 let lastChosen = [], lastWho = '';
 function render() {
   const terms = q.value.split(/\n|\$/).map(t => t.trim()).filter(Boolean);  // per línies o el $ de Mudae: hi ha noms amb / i comes
@@ -43,22 +44,22 @@ function render() {
     if (!ss.length && !names.length) missing.push(t);
   }
   if (byName.length) groups.set(BYNAME, byName);
-  const chosen = [];
+  const chosen = [], kv = kaMap();
   let html = '';
   for (const [s, list] of groups) {
     const o = isOff(s);
     if (!o) list.forEach(c => chosen.includes(c.n) || chosen.push(c.n));
     html += `<div class="mg${o ? ' off' : ''}"><div class="mg-head"><label><input type="checkbox" data-grp="${esc(s)}" ${o ? '' : 'checked'}>${esc(label(s))} <span class="muted">· ${list.length}</span></label>`
       + (COLLS.has(s) ? '<span class="tag accent">' + esc(T('la col·lecciones tu')) + '</span>' : '')
-      + `</div><div class="chips">${list.map(c => `<span class="ch mine">${esc(c.n)}</span>`).join('')}</div></div>`;
+      + `</div><div class="chips">${list.map(c => `<span class="ch mine">${esc(c.n)}${kv[c.n] ? `<small>${kv[c.n].toLocaleString(document.documentElement.lang)} ka</small>` : ''}</span>`).join('')}</div></div>`;
   }
   if (!groups.size) html += '<p class="muted" style="margin:0">' + esc(T("Cap dels teus personatges és d'aquestes sèries.")) + '</p>';
   if (missing.length) html += '<p class="muted" style="margin:0;font-size:14px">' + esc(T('Sense cap personatge teu: {list}', { list: missing.join(' · ') })) + '</p>';
   if (chosen.length) {
     let who = '@' + T('persona'); try { who = localStorage.getItem('mudae-give-to') || who; } catch (e) {}
-    const cmd = `$give ${who} ${chosen.join(' $ ')}`;
+    const cmd = `$give ${who} ${chosen.join(' $ ')}`, sumKa = chosen.reduce((s, n) => s + (kv[n] || 0), 0);
     lastChosen = chosen; lastWho = who;
-    html += `<div class="give"><div class="give-row"><b>${esc(T('Ordre per regalar-los ({n})', { n: chosen.length }))}</b> · ${esc(T('per a'))} <input type="text" id="giveTo" spellcheck="false" autocomplete="off" value="${esc(who)}" aria-label="${esc(T('Per a qui'))}">`
+    html += `<div class="give"><div class="give-row"><b>${esc(T('Ordre per regalar-los ({n})', { n: chosen.length }))}</b>${sumKa ? ` · <span class="muted">${sumKa.toLocaleString(document.documentElement.lang)} ka</span>` : ''} · ${esc(T('per a'))} <input type="text" id="giveTo" spellcheck="false" autocomplete="off" value="${esc(who)}" aria-label="${esc(T('Per a qui'))}">`
       + `<button class="copybtn" data-copy="${esc(cmd)}">${esc(T('Copiar ordre'))}</button></div><code>${esc(cmd)}</code>`
       + '<span class="muted" style="font-size:13px">' + esc(T("Un regal no es pot desfer: revisa la llista abans de confirmar a Mudae. Si en són molts, potser l'hauràs de dividir.")) + '</span>'
       + '<div class="give-row"><span>' + esc(T("Quan Mudae t'hagi confirmat el regal:")) + '</span><button class="primary" id="gaveBtn">' + esc(T('Ja els he donat')) + '</button><span id="gaveMsg" role="status"></span></div></div>';
@@ -141,3 +142,4 @@ fDel.addEventListener('click', () => {
 });
 fillFriends();
 render();
+document.addEventListener('mudae-mill', render);

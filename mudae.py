@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 EXE_NAME = "MudaeDashboard.exe"
 FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) if FROZEN else Path(__file__).resolve().parent
@@ -162,7 +162,7 @@ RUTINA = [
     ("comodi", "Un altre reclam", "$rt", "Ja has reclamat i en surt un de la wishlist o de les teves sèries? Torna a reclamar", "rt"),
     ("comodi", "Recarregar el poder", "$dk", "Quan no et quedi poder per a la kakera: el torna tot i dona kakera. Cada 20 h", 20),
     ("aconseguit", "Treure'l de la wishlist", "$wishremove <nom>", "I posa-hi el primer de «Per omplir» (full Wishlist)", None),
-    ("aconseguit", "Posar al dia les dades", "$mma+s · $wl · $imaso <sèrie>", "Per privat i sense pàgines. Enganxa-ho a la casella d'Avui", None),
+    ("aconseguit", "Posar al dia les dades", "$mma+s · $wls · $imaso <sèrie>", "Per privat i sense pàgines. Enganxa-ho a la casella d'Avui", None),
     ("aconseguit", "Obrir el tauler", "Mudae", "Accés directe de l'escriptori: posa al dia el tauler i l'obre", None),
     ("temps", "Intercanvis", "$trade @persona", "Full Intercanvis: a qui demanar què. Ofereix dels Sobrants", None),
     ("temps", "Kakera estalviada", "$kt", "A la pestanya Millores et diu en què gastar-la: insígnies, torre o kakeraloots", None),
@@ -558,10 +558,11 @@ ORDRES = [  # (grup, [(ordre, què fa)]): requadre «Ordres d'ús habitual» del
                        ("$rt", "Torna a poder reclamar"), ("$dk", "Recarrega el poder i dona kakera"),
                        ("$oh", "Esferes (4 al dia)"), ("$oc", "Troba la vermella: fes servir l'ajudant"),
                        ("$p", "Tirada de Pokémon: cada 2 h, per a tots els servidors"), ("$k", "La teva kakera i com guanyar-ne"),
-                       ("$kt", "Pisos, beneficis i preu del següent"), ("$opz", "Els teus personatges que tenen esferes"),
+                       ("$kt", "Pisos, beneficis i preu del següent"), ("$mmz10+s", "Els personatges amb la millora 10 (+20 esferes/dia), per privat"),
+                       ("$mmy=s", "Els teus personatges amb claus de més a menys, per privat"), ("$mmk=s", "El teu harem ordenat per kakera, per privat"),
                        ("$opp <personatge>", "Millora un personatge amb esferes"), ("$or <personatge>", "Et torna les esferes d'un personatge (perds el 10 %)"),
                        ("$os", "Botiga d'esferes: millores per a tots"), ("$shoprefund", "Et torna les esferes de la botiga (cada 15 dies)"),
-                       ("$wl", "La teva wishlist"), ("$mma+s", "El teu harem sencer amb la sèrie de cada un, per privat"),
+                       ("$wls", "La teva wishlist sencera, per privat"), ("$mma+s", "El teu harem sencer amb la sèrie de cada un, per privat"),
                        ("$imaso <sèrie>", "Una sèrie sencera amb propietaris, per privat"), ("$bonus", "Els bonus que tens"),
                        ("$settings", "Com té configurat Mudae el servidor: cada quant hi ha reclam")]),
     ("Tirades", [("$m", "Tirada: personatge qualsevol"), ("$w", "Tirada: només noies"), ("$h", "Tirada: només nois"),
@@ -572,10 +573,11 @@ ORDRES = [  # (grup, [(ordre, què fa)]): requadre «Ordres d'ús habitual» del
     ("Reclamar i kakera", [("$tu", "Tot el que tens disponible"), ("$rt", "Torna a poder reclamar"), ("$dk", "Recarrega el poder i dona kakera"),
                            ("$mu", "Quan podràs reclamar"), ("$k", "La teva kakera i com guanyar-ne")]),
     ("La teva col·lecció", [("$mma+s", "El teu harem sencer amb la sèrie de cada un, per privat"), ("$mmbs", "El harem amb la sèrie de cada un, per privat"),
+                            ("$mmk=s", "El teu harem ordenat per kakera, per privat"),
                             ("$imaso <sèrie>", "Una sèrie sencera amb propietaris, per privat"), ("$im <personatge>", "Fitxa d'un personatge"),
                             ("$mmi", "El teu harem amb fotos, en targetes"), ("$mmai", "El teu harem amb fotos, agrupat per sèrie"),
                             ("$mmi <sèrie>", "Els teus personatges d'una sèrie, amb fotos"), ("$imai <sèrie>", "Una sèrie sencera amb fotos, també els que no són teus"),
-                            ("$wl", "La teva wishlist"), ("$wish <nom>", "Afegeix a la wishlist (diversos: separa'ls amb $)"),
+                            ("$wls", "La teva wishlist sencera, per privat"), ("$wish <nom>", "Afegeix a la wishlist (diversos: separa'ls amb $)"),
                             ("$wishremove <nom>", "Treu de la wishlist"), ("$sw <nom>", "Desig estrella")]),
     # de la wiki de Mudae («List of Commands»), 31/10/2026
     ("Harem i perfil", [("$mm", "El teu harem"), ("$fm <personatge>", "El teu preferit: surt primer al $mm i al $pr"),
@@ -592,7 +594,9 @@ ORDRES = [  # (grup, [(ordre, què fa)]): requadre «Ordres d'ús habitual» del
                             ("$ad <sèrie>", "Torna a les teves tirades una sèrie que havies tret"), ("$qs full", "Desa una còpia de la wishlist i de les llistes")]),
     ("Intercanvis", [("$give @persona", "Regala personatges (separa'ls amb $)"), ("$trade @persona", "Intercanvi amb confirmació dels dos")]),
     ("Esferes", [("$oh", "Esferes (4 al dia)"), ("$oc", "Troba la vermella: fes servir l'ajudant"), ("$oq", "Troba 3 porpres: fes servir l'ajudant"), ("$ot", "Joc d'esferes"),
-                 ("$opp <personatge>", "Millora un personatge amb esferes"), ("$opz", "Els teus personatges que tenen esferes"),
+                 ("$opp <personatge>", "Millora un personatge amb esferes"),
+                 ("$mmz10+s", "Els personatges amb la millora 10 (+20 esferes/dia), per privat"), ("$mmz-s", "Els teus personatges sense esferes, per privat"),
+                 ("$opz-10", "Menú d'esferes només dels que encara no tenen la millora 10"),
                  ("$or <personatge>", "Et torna les esferes d'un personatge (perds el 10 %)"), ("$os", "Botiga d'esferes: millores per a tots"),
                  ("$shoprefund", "Et torna les esferes de la botiga (cada 15 dies)"), ("$ohu", "Quan tornen les esferes i les millores")]),
     ("Torre (kakeratower)", [("$kt", "Pisos, beneficis i preu del següent"), ("$towervalue", "Quant costa cada pis"),
@@ -601,6 +605,7 @@ ORDRES = [  # (grup, [(ordre, què fa)]): requadre «Ordres d'ús habitual» del
     ("Kakeraloots", [("$kl", "Un kakeraloot (500 de kakera)"), ("$kl <número>", "Diversos alhora"), ("$lk", "Les teves estadístiques i inventari"),
                      ("$infokl", "Què donen els kakeraloots"), ("$quantity <número>", "Puja nivells de quantitat"), ("$quality <número>", "Puja nivells de qualitat")]),
     ("Kakera, insígnies i claus", [("$kakerareward", "Recompenses de la kakera"), ("$badges", "Les teves insígnies"), ("$bronze", "Insígnia de bronze (i $silver, $gold…)"),
+                                   ("$mmy=s", "Els teus personatges amb claus de més a menys, per privat"),
                                    ("$bku", "Bonus de les claus daurades"), ("$infokeys", "Com funcionen les claus"), ("$givekakera @persona <número>", "Regala kakera")]),
     ("Pokéslot", [("$p", "Tirada de Pokémon: cada 2 h, per a tots els servidors"), ("$pd", "La teva Pokédex"),
                   ("$arl", "Allibera els repetits i et dona tirades"), ("$r <pokémon>", "N'allibera un i et dona tirades"),
@@ -690,15 +695,42 @@ def wish_candidates(d):
     return out
 
 
+def _logo_svg():
+    return (
+        '<svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true">'
+        '<defs>'
+        '<linearGradient id="lg_bg" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0" stop-color="#251d40"/><stop offset="1" stop-color="#141122"/>'
+        '</linearGradient>'
+        '<linearGradient id="lg_tbl" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#ede9fe"/><stop offset="1" stop-color="#a78bfa"/>'
+        '</linearGradient>'
+        '</defs>'
+        '<rect width="48" height="48" rx="12" fill="url(#lg_bg)"/>'
+        '<rect x=".75" y=".75" width="46.5" height="46.5" rx="11.25" fill="none" stroke="#8b5cf6" stroke-opacity=".45" stroke-width="1.5"/>'
+        '<polygon points="24,9 13,18 18,20 24,15.5" fill="#f5f0ff"/>'
+        '<polygon points="24,9 35,18 30,20 24,15.5" fill="#ddd6fe"/>'
+        '<polygon points="13,18 13,30 18,28 18,20" fill="#c4b5fd"/>'
+        '<polygon points="35,18 35,30 30,28 30,20" fill="#8b5cf6"/>'
+        '<polygon points="13,30 24,39 24,32.5 18,28" fill="#7c5cff"/>'
+        '<polygon points="35,30 24,39 24,32.5 30,28" fill="#5b21b6"/>'
+        '<polygon points="24,15.5 18,20 18,28 24,32.5" fill="url(#lg_tbl)"/>'
+        '<polygon points="24,15.5 30,20 30,28 24,32.5" fill="#9b7bff"/>'
+        '<path d="M24 9 L35 18 V30 L24 39 L13 30 V18 Z" fill="none" stroke="#f5f0ff" stroke-opacity=".42" stroke-width=".8" stroke-linejoin="round"/>'
+        '<path d="M24 15.5 V32.5 M18 20 L30 20 M18 28 L30 28" fill="none" stroke="#141122" stroke-opacity=".22" stroke-width=".6"/>'
+        '<path d="M37.5 8 L38.4 10.6 L41 11.5 L38.4 12.4 L37.5 15 L36.6 12.4 L34 11.5 L36.6 10.6 Z" fill="#f5f0ff" fill-opacity=".95"/>'
+        '</svg>'
+    )
+
+
 def _logo_html():
     avatar = next((p for p in (DIR / "icones" / "mudae_rodo.png", APP_DIR / "icones" / "mudae_rodo.png") if p.exists()), None)  # no va al repo ni al .zip (no és nostre): qui no el té veu el logo propi
     if avatar:
         src = "data:image/png;base64," + base64.b64encode(avatar.read_bytes()).decode()
         return f'<img class="logo round" src="{src}" alt="" width="42" height="42">', f'<link rel="icon" href="{src}">'
-    return ('<svg class="logo" viewBox="0 0 42 42" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">'
-            '<stop offset="0" stop-color="#58a6ff"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs>'
-            '<rect width="42" height="42" rx="11" fill="url(#lg)"/><path d="M21 8l10 10-10 16-10-16z" fill="#fff" fill-opacity=".92"/>'
-            '<path d="M11 18h20M21 8l-3.5 10L21 34l3.5-16z" fill="none" stroke="#1d4ed8" stroke-opacity=".35"/></svg>'), ""
+    from urllib.parse import quote
+    svg = _logo_svg()
+    return svg, f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{quote(svg)}">'
 
 
 def _default_setup_lang():
@@ -924,7 +956,9 @@ def write_dashboard(d, hist):
         + "".join(f'<div class="oline">{cmd_html(c)}<span>{e(t(desc))}</span></div>' for c, desc in items) + "</div></details>"
         for i, (g, items) in enumerate(ORDRES))
     oc, oq = f"oc.html?lang={LANG}", f"oq.html?lang={LANG}"
-    need = ([["$mma+s", t("el teu harem, amb la sèrie de cada personatge")]] if not (DADES / "harem.txt").exists() else [])         + ([["$wl", t("la teva wishlist")]] if not (DADES / "wishlist.txt").exists() else [])         + ([["$imaso ", t("una sèrie que col·leccionis (o, a «Posar al dia», «Totes les teves sèries»)")]] if not series else [])
+    need = ([["$mma+s", t("el teu harem, amb la sèrie de cada personatge")]] if not (DADES / "harem.txt").exists() else []) \
+        + ([["$wls", t("la teva wishlist")]] if not (DADES / "wishlist.txt").exists() else []) \
+        + ([["$imaso ", t("una sèrie que col·leccionis (o, a «Posar al dia», «Totes les teves sèries»)")]] if not series else [])
     # botons per copiar les ordres que entén la casella d'Avui; $imaa+os, amb totes les teves sèries (com a «Posar al dia»)
     sources = {s: [n, sp] for sp, ss in special_sources().items() for s, n in ss.items()}  # les especials, per la sèrie d'on surten
     all_cmd = "$imaa+os " + " $ ".join([x["name"] for x in series if x["name"] not in spec] + list(sources))
@@ -936,8 +970,8 @@ def write_dashboard(d, hist):
     for c in GENDER_CODES:
         if gpend[c]:
             need.append(["", why + " · " + ", ".join(gpend[c][:4]) + (" …" if len(gpend[c]) > 4 else ""), labels[c], "genere-" + c])
-    mill_cmds = " ".join(cmd_html(c) for c in ("$k", "$kt", "$opz", "$opp <personatge>", "$os", "$mmy=", "$bonus", "$tu"))  # el que llegeix Millores
-    paste_cmds = (" ".join(cmd_html(c) for c in ("$tu", "$settings", "$p", "$k", "$kt", "$opz", "$opp <personatge>", "$os", "$mmy=", "$bonus", "$mma+s", "$wl", "$imaso <sèrie>"))
+    mill_cmds = " ".join(cmd_html(c) for c in ("$k", "$kt", "$mmz10+s", "$opp <personatge>", "$os", "$mmy=s", "$mmk=s", "$bonus", "$tu"))  # el que llegeix Millores
+    paste_cmds = (" ".join(cmd_html(c) for c in ("$tu", "$settings", "$p", "$k", "$kt", "$mmz10+s", "$opp <personatge>", "$os", "$mmy=s", "$mmk=s", "$bonus", "$mma+s", "$wls", "$imaso <sèrie>"))
                   + (f' <button class="cmd" id="todayAll" data-copy="{e(all_cmd)}" data-tip="{e(t("Totes les teves sèries"))}">$imaa+os</button>' if len(all_cmd) > 9 else "")
                   + " " + cmd_html("$pd sumrare"))
     roman = ["0", "I", "II", "III", "IV"]
@@ -1024,7 +1058,7 @@ def write_dashboard(d, hist):
  </div>
  <div class="fets">
   <button type="button" class="fet" data-goto="coll"><span class="fet-l">{T_("Col·lecció")}</span><div class="fet-ring"><svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-bg" cx="18" cy="18" r="15"/><circle class="ring-fg" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="{ring_off:.2f}"/></svg><span class="fet-v">{pct}%</span></div><span class="fet-s">{T_("{a} de {b}", a=owned, b=total)}</span></button>
-  <button type="button" class="fet" data-goto="trades"><span class="fet-l">{T_("Harem")}</span><span class="fet-v">{len(d["harem"])}</span><span class="fet-s">{T_("{n} sobrants", n=len(d["sobrants"]))}</span></button>
+  <button type="button" class="fet" data-goto="trades"><span class="fet-l">{T_("Harem")}</span><span class="fet-v">{len(d["harem"])}</span><span class="fet-s">{T_("{n} sobrants", n=len(d["sobrants"]))}<span id="haremKa"></span></span></button>
   <button type="button" class="fet" data-goto="wl"><span class="fet-l">{T_("Wishlist")}</span><span class="fet-v">{len(d["wishlist"])}<span id="wlMax"></span></span><span class="fet-s">{T_("tot bé") if not wl_bad else T_("{n} per arreglar", n=len(wl_bad))}</span></button>
   <button type="button" class="fet" data-goto="trades"><span class="fet-l">{T_("Intercanvis")}</span><span class="fet-v">{len(d["trades"])}</span><span class="fet-s">{T_("{n} oberts", n=pend)}</span></button>
  </div>
@@ -1161,9 +1195,9 @@ def write_dashboard(d, hist):
  <label class="give-row" style="margin:0 0 8px">{T_("La millora 10, per on començo:")} <select id="perkOrd"><option value="">{T_("Els que tenen més claus")}</option></select></label>
  <ul class="steps" id="perkNext"></ul>
  <div class="g2">
-  <div><h3 class="og-h">{T_("Els que et surten més (claus, $mmy=)")}</h3><p id="perkKeys" style="margin:0;font-size:14px;line-height:1.9"></p></div>
+  <div><h3 class="og-h">{T_("Els que et surten més (claus, $mmy=s)")}</h3><p id="perkKeys" style="margin:0;font-size:14px;line-height:1.9"></p></div>
   <div><h3 class="og-h">{T_("Personatges que has millorat")}</h3><p id="perkList" style="margin:0;font-size:14px;line-height:1.9"></p>
-   <p class="muted" style="margin:6px 0 0;font-size:13px">{T_("El $opz et mostra els personatges que tenen esferes, un per pàgina: enganxa cada pàgina (amb la fletxa de Mudae passes a la següent) i el tauler se'n recorda.")}</p></div>
+   <p class="muted" style="margin:6px 0 0;font-size:13px">{T_("El $mmz10+s et llista tots els personatges amb la millora 10 d'un sol cop (per privat i sense pàgines): enganxa'l a la casella de dalt i el tauler els apunta tots.")}</p></div>
  </div>
  <details class="fold" data-fold="perks"><summary><h3 class="og-h">{T_("Totes les millores")}</h3></summary><div class="fold-body">
  <div class="ogrid">{perk_rows}</div>
@@ -1180,7 +1214,7 @@ def write_dashboard(d, hist):
 <section class="panel" id="upd">
  <div class="panel-head"><h2>{T_("Posar al dia")}</h2><span id="updAge" class="muted" style="font-size:13px"></span></div>
  <div class="give-row">{T_("Què enganxes:")}
-  <select id="updKind" aria-label="{T_("Què enganxes:")}"><option value="harem">{T_("El teu harem ($mma+s)")}</option><option value="wishlist">{T_("La wishlist ($wl)")}</option><option value="totes">{T_("Totes les teves sèries")}</option><option value="serie">{T_("Una sèrie ($imaso)")}</option><option value="genere-h">{T_("Homes de les sèries ($imaa+osh=)")}</option><option value="genere-w">{T_("Dones de les sèries ($imaa+osw=)")}</option><option value="genere-x">{T_("Tots dos gèneres ($imaa+oswh)")}</option></select>
+  <select id="updKind" aria-label="{T_("Què enganxes:")}"><option value="harem">{T_("El teu harem ($mma+s)")}</option><option value="wishlist">{T_("La wishlist ($wls)")}</option><option value="totes">{T_("Totes les teves sèries")}</option><option value="serie">{T_("Una sèrie ($imaso)")}</option><option value="genere-h">{T_("Homes de les sèries ($imaa+osh=)")}</option><option value="genere-w">{T_("Dones de les sèries ($imaa+osw=)")}</option><option value="genere-x">{T_("Tots dos gèneres ($imaa+oswh)")}</option></select>
   <span id="updSerieBox" hidden>{T_("Sèrie:")} <select id="updSerie" aria-label="{T_("Sèrie:")}">{serie_opts}<option value="__new__">{T_("Sèrie nova…")}</option></select>
   <input type="text" id="updNew" spellcheck="false" autocomplete="off" aria-label="{T_("Nom de la sèrie, com surt a Mudae")}" placeholder="{T_("Nom de la sèrie, com surt a Mudae")}" hidden></span>
   <span>{T_("Ordre:")} <button class="cmd" id="updCmd" data-copy="$mma+s">$mma+s</button></span></div>

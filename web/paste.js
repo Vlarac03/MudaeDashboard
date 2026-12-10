@@ -7,7 +7,7 @@ function pasteOne(text, area = tuText, msg = tuMsg) {  // area i msg: la casella
   if (!text.trim()) return;
   // el $bonus parla del $rt i de «claims = 30»: que no es prengui per un $tu (capçalera, o moltes línies amb la font entre parèntesis: «($kt)»)
   // i el $kt sencer parla de «+1 roll por hora» i del $dk (pisos 11 i 6): tampoc no és un $tu
-  const bonusLike = /bonos del jugador|player bonus|\$build\b|\$towervalue/i.test(text) || (text.match(/\([^)\n]*\$(?:kl?|kt|bk|bw|sw|op|shop)\b[^)\n]*\)/g) || []).length >= 3;
+  const bonusLike = /bonos del jugador|player bonus|\$build\b|\$towervalue|:tow\d+:/i.test(text) || (text.match(/\([^)\n]*\$(?:kl?|kt|bk|bw|sw|op|shop)\b[^)\n]*\)/g) || []).length >= 3;
   const tu = bonusLike ? {} : readTu(text), prev = txt.value;
   if (('claim' in tu || 'rolls' in tu) && Object.keys(tu).length > 2) {  // el $tu: marca les caselles (i la kakera i les esferes de Millores)
     window.millTu(text);
@@ -134,7 +134,8 @@ function pendDraw() {
   if (!RS.iv) add('$settings', T('cada quant hi ha reclam al servidor'));
   if (!hasBonus()) add('$bonus', T('cada quant pots fer el $rt i quants llocs tens a la wishlist'));
   if (!M.bp) add('$k', T('les teves insígnies i quant costen al servidor'));
-  if (!M.opps) add('$opz', T('quins personatges tenen esferes (enganxa cada pàgina)'));
+  if (!M.opps) add('$mmz10+s', T('quins personatges tenen la millora 10 (llista sencera per privat)'));
+  if (!M.ka) add('$mmk=s', T('valor de kakera de cada personatge (per privat)'));
   if ((M.nf == null || !M.tv) && !M.ktCost) add('$kt', T('la torre: quants pisos tens i quant costa el següent'));
   else if (M.nf == null || !M.tv) out.push(`<li>${goTo('mill', T('Millores'))} <span class="muted">${esc(T('la torre: marca els pisos que tens (o escriu el preu base de la torre)'))}</span></li>`);
   NEED.forEach(([cmd, why, label, gen]) => gen

@@ -65,7 +65,7 @@ function syncUpd() {
   const pre = gen ? GENPRE[kindSel.value] : '$imaa+os ';  // homes: h=, dones: w=, tots dos: wh (només els exactes, sense solapar-se)
   const gs = groups(genCode()), cmds = gs.map(g => pre + g.join(' $ ')), today = new Date().toLocaleDateString('sv');  // sv: AAAA-MM-DD, com el servidor
   document.getElementById('updGen').hidden = !gen;
-  const cmd = kindSel.value === 'harem' ? '$mma+s' : kindSel.value === 'wishlist' ? '$wl' : many ? (cmds.length === 1 ? cmds[0] : pre)
+  const cmd = kindSel.value === 'harem' ? '$mma+s' : kindSel.value === 'wishlist' ? '$wls' : many ? (cmds.length === 1 ? cmds[0] : pre)
     : esp ? '$imaso ' : '$imaso ' + (serieName() || '<' + T('sèrie') + '>');
   updCmd.textContent = many ? pre.trim() : cmd; updCmd.dataset.copy = cmd;  // la sencera surt a sota: aquí, sencera, no hi cap
   const allCopy = document.getElementById('updAllCopy');  // l'ordre sencera ben a la vista, amb les sèries
@@ -112,7 +112,8 @@ function autoSave() {  // false: no es desa sol · 'check': cal que ho confirmis
 }
 txt.addEventListener('paste', () => setTimeout(() => {
   if (kindSel.value.startsWith('genere-')) { syncUpd(); if (!updBtn.disabled) updBtn.click(); return; }  // el gènere no es veu al text: el tries tu
-  if (autoKind(false) && !autoSave()) updMsg.innerHTML += ' ' + esc(T('Comprova la sèrie i clica «Desar i actualitzar».'));
+  if (autoKind(false)) { if (!autoSave()) updMsg.innerHTML += ' ' + esc(T('Comprova la sèrie i clica «Desar i actualitzar».')); }
+  else if (typeof pasteAll === 'function') pasteAll(txt.value, txt, updMsg);  // $kt, $k, $opz, $opp, $os, $bonus, $tu, $mmy= o $pd sumrare
 }));
 // el que vas triar l'última vegada (què enganxes i quina sèrie), per no haver-ho de canviar cada cop
 [kindSel, serieSel].forEach(el => {

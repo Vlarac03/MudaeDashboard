@@ -67,6 +67,12 @@ assert.deepEqual(readMudae(ktFull.replace('(+ 1 torre)', '(+ 1 Turmx)'), 5000), 
 const kt12 = ktFull.replace(/^\[(\d+)\]/gm, '☑️ [$1]').replace('cuesta 90.000', 'cuesta 125.000');
 assert.deepEqual(readMudae(kt12, 5000), { ktCost: 125000, tv: 5000, t: 2, f: [], nf: 24, k: 29511 });
 assert.equal(readMudae('Next level cost: 40,000\nYou have 615\nBuild a floor with $build <number>', 5000).ktCost, 40000);  // amb dos punts
+// mostra espanyola amb 11 pisos (:tow11:, ☑️ [1]..[11]) i sense la línia $build
+const kt11 = `Gasta tu:kakera:para armar los 12 pisos de la torre:\nEl siguiente piso es más caro (+5.000 por piso, $towervalue)\nTu nivel actual es:tow11:\nEl siguiente nivel cuesta 60.000:kakera:\nTienes 55.171:kakera:\n`
+  + Array.from({ length: 11 }, (_, i) => `☑️ [${i + 1}]  Beneficio ${i + 1}`).join('\n') + `\n[12]  Comandos $colormm y $colorpr desbloqueados`;
+assert.deepEqual(readMudae(kt11, null), { ktCost: 60000, tv: 5000, t: 0, f: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], nf: 11, k: 55171 });
+assert.equal(notTu(kt11), true);
+assert.deepEqual(readMudae(kt11.replace(/.*\nEl siguiente piso.*\n/, ''), null), { ktCost: 60000, t: 0, f: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], nf: 11, k: 55171 });
 
 const opp = sample('opp');
 assert.deepEqual(readMudae(opp, 5000), { opp: { name: 'Harry Potter', levels: [2, 0, 0, 6, 0, 0, 0, 0, 0, 1] }, sp: 1780 });
@@ -76,6 +82,18 @@ assert.deepEqual(readMudae(oppMax, 5000), { opp: { name: 'Harry Potter', levels:
 // mostra de $opz: personatges amb esferes, un per pàgina, amb el mateix format que el $opp
 const opz = sample('opz');
 assert.deepEqual(readMudae(opz, 5000), { opp: { name: 'Harry Potter', levels: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, sp: 145 });
+// $mmz10+s: llista sencera per privat amb millora 10 («Eevee 1.000 sp - 10»)
+assert.deepEqual(readMudae('Harem de vlarac\n\nTotal invested: 86.000 :sp:\n\nEevee 1.000 sp - 10\nBoggart (HP) 1.000 sp - 10\nHarry Potter 2.400 sp - 1, 4, 10', 5000), {
+  opps: { Eevee: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 'Boggart (HP)': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 'Harry Potter': [1, 0, 0, 1, 0, 0, 0, 0, 0, 1] },
+});
+// $mmk=s: valor de kakera per personatge i total del harem
+assert.deepEqual(readMudae('Harem de vlarac\n\nTotal value: 92.012:kakera:\n\nNezuko Kamado 1.866 ka\nFrieren 1.766 ka', 5000), {
+  ka: { 'Nezuko Kamado': 1866, Frieren: 1766 }, kaTotal: 92012,
+});
+// $mmy=s: personatges amb claus i codis d'emoji per privat
+assert.deepEqual(readMudae('Harem de vlarac\n\nHello Kitty · :silverkey:  (3)\nEevee · :bronzekey:  (2)', 5000), {
+  keys: [['Hello Kitty', 3], ['Eevee', 2]],
+});
 const fn = name => js.match(new RegExp(`function ${name}[\\s\\S]*?\\n}\\n`))[0];
 // $os: la botiga d'esferes (10 bonus; alguns ocupen dues línies)
 const os = sample('os');

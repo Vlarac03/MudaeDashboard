@@ -125,8 +125,8 @@ def main():
         url,
         width=1280,
         height=840,
-        min_size=(820, 560),
-        background_color="#0e0f15",
+        min_size=(460, 420),
+        background_color="#111016",
         js_api=api,
     )
     try:
