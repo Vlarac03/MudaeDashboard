@@ -129,11 +129,6 @@ if (genCode() && !(GENPEND[genCode()] || []).length) {
 // les sèries noves que encara no has desat es recorden (enganxes els grups d'un en un i la pàgina es recarrega)
 try { allNew.value = localStorage.getItem('mudae-updAllNew') || ''; allNew.value = newSeries().join(' $ '); } catch (e) {}
 allNew.addEventListener('input', () => { try { localStorage.setItem('mudae-updAllNew', allNew.value); } catch (e) {} });
-const todayAll = document.getElementById('todayAll');  // botó $imaa+os d'Avui: si no hi cap en una ordre, porta als grups
-if (todayAll && groups().length > 1) {
-  todayAll.removeAttribute('data-copy'); todayAll.dataset.goto = 'eines'; todayAll.dataset.tip = T('Són massa sèries per a una ordre: porta als grups');
-  todayAll.addEventListener('click', () => { kindSel.value = 'totes'; syncUpd(); });
-}
 if (location.protocol === 'file:') updMsg.innerHTML = OFF_MSG();
 try {  // el que no s'ha pogut posar al dia la vegada anterior (es desa abans de recarregar)
   const w = sessionStorage.getItem('mudae-avis'), pre = JSON.parse(sessionStorage.getItem('mudae-abans') || 'null');

@@ -308,7 +308,7 @@ assert.equal(notTu(kEsFull), true);
     .replace('__SORD__', '[2,4,9,5,3,1,8,6,7,10]').replace('__PDESC__', JSON.stringify(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, `P${i + 1}`]))))
     .replace('__SDESC__', '{}');
   const millCtx = {
-    document: doc, window: win, Event: win.Event, Option: function (t, v) { this.text = t; this.value = v; },
+    document: doc, window: win, Event: win.Event, Option: function (t, v) { this.text = t; this.textContent = t; this.value = v; },
     localStorage: { getItem: k => k === 'mudae-millores' ? JSON.stringify(millState) : null, setItem: () => {} },
     T: (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, v) => p[v]),
     esc: s => String(s).replace(/</g, '&lt;').replace(/"/g, '&quot;'),
@@ -321,5 +321,6 @@ assert.equal(notTu(kEsFull), true);
   assert.match(els.perkNext.innerHTML, /\$opp Harry Potter/);
   assert.match(els.perkNext.innerHTML, /La pots pagar/);
   assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Harry Potter · Millora 10/);
+  assert.equal(els.perkOrd.options[0].textContent, 'Harry Potter (0/2)');
 }
 console.log('millores: totes les proves passen');

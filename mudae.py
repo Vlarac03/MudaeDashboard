@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.0.3"
 EXE_NAME = "MudaeDashboard.exe"
 FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) if FROZEN else Path(__file__).resolve().parent
@@ -959,9 +959,7 @@ def write_dashboard(d, hist):
     need = ([["$mma+s", t("el teu harem, amb la sèrie de cada personatge")]] if not (DADES / "harem.txt").exists() else []) \
         + ([["$wls", t("la teva wishlist")]] if not (DADES / "wishlist.txt").exists() else []) \
         + ([["$imaso ", t("una sèrie que col·leccionis (o, a «Posar al dia», «Totes les teves sèries»)")]] if not series else [])
-    # botons per copiar les ordres que entén la casella d'Avui; $imaa+os, amb totes les teves sèries (com a «Posar al dia»)
     sources = {s: [n, sp] for sp, ss in special_sources().items() for s, n in ss.items()}  # les especials, per la sèrie d'on surten
-    all_cmd = "$imaa+os " + " $ ".join([x["name"] for x in series if x["name"] not in spec] + list(sources))
     # «Pendent!»: un botó per cada gènere que alguna sèrie teva encara no té (una sèrie nova, per exemple); porta a «Posar al dia»
     # amb aquell gènere triat, i l'ordre només porta aquestes sèries
     gpend = gender_pending(gstats)
@@ -971,9 +969,6 @@ def write_dashboard(d, hist):
         if gpend[c]:
             need.append(["", why + " · " + ", ".join(gpend[c][:4]) + (" …" if len(gpend[c]) > 4 else ""), labels[c], "genere-" + c])
     mill_cmds = " ".join(cmd_html(c) for c in ("$k", "$kt", "$mmz10+s", "$opp <personatge>", "$os", "$mmy=s", "$mmk=s", "$bonus", "$tu"))  # el que llegeix Millores
-    paste_cmds = (" ".join(cmd_html(c) for c in ("$tu", "$settings", "$p", "$k", "$kt", "$mmz10+s", "$opp <personatge>", "$os", "$mmy=s", "$mmk=s", "$bonus", "$mma+s", "$wls", "$imaso <sèrie>"))
-                  + (f' <button class="cmd" id="todayAll" data-copy="{e(all_cmd)}" data-tip="{e(t("Totes les teves sèries"))}">$imaa+os</button>' if len(all_cmd) > 9 else "")
-                  + " " + cmd_html("$pd sumrare"))
     roman = ["0", "I", "II", "III", "IV"]
     badge_rows = "".join(
         f'<tr><td><b>{n}</b><br><span class="muted" style="font-size:12.5px">{e(t(desc))}</span></td>'
@@ -1045,8 +1040,7 @@ def write_dashboard(d, hist):
  <div class="ask pend" id="pasteAsk" role="group" aria-label="{T_("Desar i actualitzar")}" hidden><span id="askText"></span>
   <input type="text" id="askName" spellcheck="false" autocomplete="off" aria-label="{T_("Nom de la sèrie")}" hidden>
   <button class="primary" id="askOk" type="button">{T_("Desar i actualitzar")}</button><button class="tab" id="askNo" type="button">{T_("Cancel·lar")}</button></div>
-  <details class="paste-more" id="pasteCmds" data-fold="pastecmds"><summary class="muted">{T_("Copia l'ordre:")}</summary>
-   <div class="paste-cmds">{paste_cmds}</div></details></div>
+ </div>
  <details class="pend" id="pend" data-fold="pend" hidden><summary><b>{T_("Pendent!")}</b> <span class="muted" id="pendN"></span></summary>
   <span class="muted">{T_("El tauler encara no sap això del teu servidor ni de tu. Copia cada ordre, envia-la a Mudae i enganxa'n la resposta a dalt:")}</span><ul id="pendList"></ul></details>
 </section>

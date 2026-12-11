@@ -154,14 +154,14 @@ const sample = n => fs.readFileSync(path.join(mostres, n + '.txt'), 'utf8');
   assert.match(await page.textContent('#tuMsg'), /./, 'després de desar, la casella de dalt ho diu a la pestanya on ets');
   assert.equal(await page.getAttribute('.nav [data-go="coll"]', 'aria-selected'), 'true');
 
-  // 8. pantalles petites i escriptori: la fila d'ordres i el Pendent! comencen plegats per defecte i sense scroll horitzontal
+  // 8. pantalles petites i escriptori: el Pendent! comença plegat per defecte i sense scroll horitzontal; no hi ha fila d'ordres a dalt
   const mobil = await browser.newPage({ viewport: { width: 390, height: 800 } });
   await mobil.goto('file://' + dash); await mobil.evaluate(() => localStorage.clear()); await mobil.reload(); await mobil.waitForTimeout(100);
-  assert.equal(await mobil.evaluate(() => [document.getElementById('pasteCmds').open, document.getElementById('pend').open]).then(String), 'false,false');
+  assert.equal(await mobil.evaluate(() => [document.getElementById('pasteCmds'), document.getElementById('pend').open]).then(String), ',false');
   assert.equal(await mobil.evaluate(() => localStorage.getItem('mudae-fold-pend')), null);
   assert.equal(await mobil.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'sense scroll horitzontal');
   await page.evaluate(() => localStorage.clear()); await open();
-  assert.equal(await page.evaluate(() => [document.getElementById('pasteCmds').open, document.getElementById('pend').open]).then(String), 'false,false');
+  assert.equal(await page.evaluate(() => [document.getElementById('pasteCmds'), document.getElementById('pend').open]).then(String), ',false');
 
   assert.deepEqual(errors, [], 'errors de JavaScript');
   await browser.close();

@@ -79,7 +79,7 @@ const foldOpen = (k, def = false) => { try { const v = localStorage.getItem('mud
 document.querySelectorAll('details[data-fold]').forEach(d => { d.open = foldOpen(d.dataset.fold, d.hasAttribute('data-open')); });
 // pantalles petites: la fila d'ordres i el «Pendent!» de dalt de tot comencen plegats (si no els has tocat tu), perquè no mengin la pantalla
 try {
-  if (matchMedia('(max-width: 700px)').matches) ['pastecmds', 'pend'].forEach(k => {
+  if (matchMedia('(max-width: 700px)').matches) ['pend'].forEach(k => {
     const d = document.querySelector('details[data-fold="' + k + '"]');
     if (d && localStorage.getItem('mudae-fold-' + k) == null) { d.dataset.auto = '1'; d.open = false; }  // auto: el toggle de sota no ho desa com si ho haguessis fet tu
   });

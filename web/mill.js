@@ -371,8 +371,16 @@ function millDraw() {
   // per on començar (desplegable): una sèrie teva o, per defecte, els que tenen més claus; amb empat, sèrie per sèrie i per nom
   const serOf = {};
   if (typeof COLL !== 'undefined') for (const [s, list] of Object.entries(COLL)) for (const c of list) if (c.st === 'Meu') serOf[c.n] ||= s;
-  const ordSel = $id('perkOrd'), pick = ordSel.value, inPick = new Set(pick && COLL[pick] ? COLL[pick].map(c => c.n) : []);
-  const cands = Object.keys(serOf).filter(n => !has10.includes(n) && n !== (M.opp && M.opp.name) && (!pick || inPick.has(n)))
+  const has10Set = new Set(has10);
+  const ordSel = $id('perkOrd');
+  if (typeof COLL !== 'undefined') for (const opt of ordSel.options) {
+    if (!opt.value || !COLL[opt.value]) continue;
+    const mine = COLL[opt.value].filter(c => c.st === 'Meu');
+    const done = mine.filter(c => has10Set.has(c.n)).length;
+    opt.textContent = `${opt.value} (${done}/${mine.length})`;
+  }
+  const pick = ordSel.value, inPick = new Set(pick && COLL[pick] ? COLL[pick].map(c => c.n) : []);
+  const cands = Object.keys(serOf).filter(n => !has10Set.has(n) && n !== (M.opp && M.opp.name) && (!pick || inPick.has(n)))
     .sort((a, b) => (keyOf[b] || 0) - (keyOf[a] || 0) || ((M.ka && M.ka[b]) || 0) - ((M.ka && M.ka[a]) || 0) || serOf[a].localeCompare(serOf[b]) || a.localeCompare(b)).slice(0, 3);
   const about = n => [serOf[n], M.keys ? (keyOf[n] === 1 ? T('1 clau') : T('{n} claus', { n: keyOf[n] || 0 })) : '', M.ka && M.ka[n] ? fmtK(M.ka[n]) + ' ka' : ''].filter(Boolean).join(' · ');
   // la millora 10 a uns quants personatges, amb el que costen sumades i si les pots pagar amb `budget` esferes
