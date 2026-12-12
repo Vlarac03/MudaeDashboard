@@ -1819,16 +1819,7 @@ def classify_harem(text):
             got[name] = serie
     if not got:
         raise ValueError(t("No he trobat cap «Personatge - Sèrie». Copia el missatge del $mma+s sencer."))
-    for f in (DADES / "series").glob("*.txt"):  # els que eren teus i ja no hi són: els has donat o te n'has divorciat
-        rows = f.read_text(encoding="utf-8-sig").splitlines()
-        new = []
-        for r in rows:
-            m = CLAIM.match(re.sub(r"^\d+\.\s+", "", r.strip()))
-            gone = m and m.group(2).casefold() == ME.casefold() and m.group(1).strip() not in got
-            new.append(f"{m.group(1).strip()} 💞 => algú" if gone else r)  # de qui és ara, ho dirà el pròxim $imaso
-        if new != rows:
-            save(f, "\n".join(new) + "\n")
-    save(DADES / "harem.txt", "\n".join(got) + "\n")  # després de les sèries, perquè sigui el més nou
+    set_harem(list(got))
     path = DADES / "series-sobrants.json"
     old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     by_name = {n: sr for sr, ns in old.items() for n in ns if sr != ALTRES}  # el que ja sabíem i ara no surt, es queda
@@ -1837,10 +1828,34 @@ def classify_harem(text):
     for n, sr in sorted(by_name.items(), key=lambda kv: (kv[1], kv[0])):
         m.setdefault(sr, []).append(n)
     save_json(path, m)
+    return len(got), bad
+
+
+def set_harem(names):
+    """Desa els noms del harem: els que eren teus a les col·leccions i ja no hi són passen a «algú» (donats o divorciats)."""
+    keep = set(names)
+    for f in (DADES / "series").glob("*.txt"):
+        rows = f.read_text(encoding="utf-8-sig").splitlines()
+        new = []
+        for r in rows:
+            m = CLAIM.match(re.sub(r"^\d+\.\s+", "", r.strip()))
+            gone = m and m.group(2).casefold() == ME.casefold() and m.group(1).strip() not in keep
+            new.append(f"{m.group(1).strip()} 💞 => algú" if gone else r)  # de qui és ara, ho dirà el pròxim $imaso
+        if new != rows:
+            save(f, "\n".join(new) + "\n")
+    save(DADES / "harem.txt", "\n".join(names) + "\n")  # després de les sèries, perquè sigui el més nou
     meta = read_meta()
     meta["harem"] = dt.date.today().isoformat()
     save_json(DADES / "actualitzat.json", meta)
-    return len(got), bad
+
+
+def harem_names(names):
+    """$mmk=s: el harem sencer (sense sèrie). Posa al dia els noms; la sèrie dels nous la dirà el pròxim $mma+s."""
+    names = list(dict.fromkeys(n.strip() for n in names if n.strip()))
+    have = [n for n, _ in lines(DADES / "harem.txt")]
+    if len(have) >= 20 and len(names) < len(have) / 2:  # una pàgina sola: desar-la faria «d'algú» tots els altres
+        return t("El harem no s'ha tocat: hi ha {n} personatges i el teu harem en té {h}.", n=len(names), h=len(have))
+    set_harem(names)
 
 
 def classify(name, serie):
@@ -2274,6 +2289,8 @@ def do_action(action, body):
             mark_free(str(n))
     elif action == "donat":
         mark_given([str(n) for n in body["names"]], str(body.get("to") or ""))
+    elif action == "harem-noms":
+        return harem_names([str(n) for n in body["names"]])
     elif action == "classifica":
         classify(str(body["name"]), str(body["serie"]))
     elif action == "dressera":

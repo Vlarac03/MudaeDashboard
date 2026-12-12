@@ -324,3 +324,5 @@ assert.equal(notTu(kEsFull), true);
   assert.equal(els.perkOrd.options[0].textContent, 'Harry Potter (0/2)');
 }
 console.log('millores: totes les proves passen');
+// $opp després de posar la millora 10 («character image» davant del nom, [MAX] a la 10): es llegeix el personatge i la 10
+assert.deepEqual(readMudae(sample('oppMax10'), 5000), { opp: { name: 'Jeremy Johnson', levels: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, sp: 260 });

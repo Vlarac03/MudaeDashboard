@@ -219,7 +219,15 @@ function millDone(spec) {
 }
 document.addEventListener('click', ev => {
   const d = ev.target.closest && ev.target.closest('[data-done]'), u = ev.target.closest && ev.target.closest('[data-undo]');
-  if (d) millDone(d.dataset.done);
+  const p = ev.target.closest && ev.target.closest('[data-p10]');
+  if (p) {  // la millora 10 a un personatge recomanat (sense $opp enganxat): s'apunta sense tornar a enganxar el $mmz10+s
+    undoState = JSON.stringify(M);
+    const lv = [...((M.opps || {})[p.dataset.p10] || Array(10).fill(0))]; lv[9] = 1;
+    M.opps = { ...M.opps, [p.dataset.p10]: lv }; if (M.sp != null) M.sp = Math.max(0, M.sp - 1000);
+    M.at = { ...M.at, '$opp': Date.now() }; millSave(); millDraw();
+    millMsg.innerHTML = '<span class="tag good">' + esc(T('Apuntat')) + '</span> <button type="button" class="tab" data-undo="1">' + esc(T('Desfer')) + '</button>';
+  }
+  else if (d) millDone(d.dataset.done);
   else if (u && undoState) { M = Object.assign({ b: {}, f: [], tv: null }, JSON.parse(undoState)); undoState = null; millSave(); millDraw(); millMsg.textContent = ''; }
 });
 // A dalt d'Avui: targetes on ja pots pagar i avisos de dades velles (4 dies per harem/wishlist i 7 dies setmanal)
@@ -386,7 +394,7 @@ function millDraw() {
   // la millora 10 a uns quants personatges, amb el que costen sumades i si les pots pagar amb `budget` esferes
   const put10 = (names, budget) => names.map((n, i) => `<li><button class="cmd" data-copy="${esc('$opp ' + n)}">${esc('$opp ' + n)}</button> <b>${esc(T('Millora {n}', { n: 10 }))}</b> · ${fmtK(1000)}`
     + (about(n) ? ` <span class="muted" style="font-size:13px">· ${esc(about(n))}</span>` : '')
-    + pay(1000 * (i + 1), budget) + (i ? '' : `<br><span class="muted" style="font-size:13px">${esc(PDESC[10])}</span>`) + '</li>').join('');
+    + pay(1000 * (i + 1), budget) + ` <button type="button" class="tab" data-p10="${esc(n)}">${esc(T('Fet'))}</button>` + (i ? '' : `<br><span class="muted" style="font-size:13px">${esc(PDESC[10])}</span>`) + '</li>').join('');
   // La botiga, quan ja tens la 10 a tots (abans, la 10 es paga més de pressa). I només el que et serveix: la 2 (megaesferes) va sola;
   // la 1-9 reforça aquella millora dels personatges, així que només si algun personatge teu la té; la 10, si en tens algun de millorat del tot.
   const opsLv = Object.values(M.opps || {});
@@ -470,6 +478,7 @@ const millMsg = $id('millMsg');  // «Apuntat» / «Desfer»; el que s'enganxa h
 // Desa el que diu el text ($k, $kt, $opp, $os, $mmy= o $tu); false si no és res d'això. També el fa servir la casella d'Avui.
 function millRead(text) {
   const got = readMudae(text, M.tv);
+  millRead.ka = got.ka ? Object.keys(got.ka) : null;  // el $mmk=s porta tot el harem: paste.js el desa com a harem
   if (!Object.keys(got).length) return false;
   const mmzCount = got.opps ? Object.keys(got.opps).length : 0;
   if (got.nf != null && !got.f) Object.assign(got, towerFromKt(M, got.nf));  // si el $kt porta les marques, manen elles

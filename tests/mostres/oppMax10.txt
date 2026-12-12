@@ -1,0 +1,16 @@
+Mejora los beneficios del personaje seleccionado.
+Un bono se aplica cuando es mejorado completamente. Filtrar con variables funciona.
+Escribe $infosphere para ver más información.
+Tienes 260 :sp:
+character image
+Jeremy Johnson
+[LVL 0]  Probabilidad de aparición incrementada para los personajes adyacentes a este en tu $wishlist: 0 > 15%
+[LVL 0]  Valor de kakera base incrementado: 0 > 20
+[LVL 0]  Probabilidad de obtener +1 botón de kakera: 0 > 7%
+[LVL 0]  Probabilidad de obtener +1 llave: 0 > 4%
+[LVL 0]  Cantidad de spheres ganadas por botón de kakera (excepto púrpura) cliqueado por ti en este personaje: 0 > 3
+[LVL 0]  Un personaje aleatorio de tu lista de deseos podría aparecer automáticamente
+[LVL 0]  Los botones de kakera se pueden convertir en kakera del Caos
+[LVL 0]  Aparece con 4 botones de kakera (sin púrpura)
+[LVL 0]  Un botón de sphere aparece cuando rolleas este personaje por primera vez ese día.
+[MAX]  El primer $oh del día genera +20 spheres y tiene un +1% de probabilidad de otorgar 1 $oq

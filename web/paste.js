@@ -44,6 +44,10 @@ function pasteOne(text, area = tuText, msg = tuMsg) {  // area i msg: la casella
   const read = millRead(text);  // $k, $kt, $opp, $os, $mmy= o $bonus: diu què ha entès
   if (read) {
     area.value = '';
+    if (millRead.ka && location.protocol.startsWith('http')) postJSON('/harem-noms', { names: millRead.ka }).then(j => {  // el $mmk=s també és el harem
+      if (j.ok && !j.warn) { META.harem = new Date().toLocaleDateString('sv'); millDraw(); }
+      else msg.insertAdjacentHTML('beforeend', ' ' + (j.ok ? '<span class="muted">' + esc(j.warn) + '</span>' : ERR_MSG(j.error)));
+    }).catch(() => {});
     msg.innerHTML = '<span class="tag good">' + esc(T('Llegit a Millores')) + '</span> <span class="muted">' + esc(read) + '</span> ' + goTo('mill', T('Millores'));
     return;
   }

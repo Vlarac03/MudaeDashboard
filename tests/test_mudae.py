@@ -48,6 +48,16 @@ class Llegir(Base):
         mudae.save_paste("wishlist", "", "jo's Wishlist - 1/15\nBenny Andersson\n")
         self.assertEqual([(r["name"], r["owner"]) for r in mudae.read_series()], [("Björn Ulvaeus", "jo"), ("Benny Andersson", "")])
 
+    def test_harem_del_mmk(self):  # el $mmk=s porta tot el harem: posa al dia els noms i la data; una pàgina sola no toca res
+        self.write("harem.txt", "\n".join(f"P{i}" for i in range(30)) + "\n")
+        self.write("series/S.txt", "P0 💞 => jo\nP1 💞 => jo\n")
+        self.assertIn("no s'ha tocat", mudae.harem_names(["P0", "P1"]))
+        self.assertEqual(len(mudae.lines(self.tmp / "harem.txt")), 30)
+        self.assertIsNone(mudae.harem_names([f"P{i}" for i in range(1, 31)]))
+        self.assertIn("P30", [n for n, _ in mudae.lines(self.tmp / "harem.txt")])
+        self.assertIn("P0 💞 => algú", (self.tmp / "series/S.txt").read_text(encoding="utf-8"))
+        self.assertEqual(mudae.read_meta()["harem"], mudae.dt.date.today().isoformat())
+
     def test_fitxer_que_no_existeix(self):
         self.assertEqual(mudae.lines(self.tmp / "no.txt"), [])
 

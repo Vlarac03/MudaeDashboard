@@ -14,7 +14,7 @@ function _snapState() {
 }
 window.syncStateNow = () => {
   if (!_ls || !location.protocol.startsWith('http')) return Promise.resolve();
-  clearTimeout(_syncTimer);
+  clearTimeout(_syncTimer); _syncTimer = null;
   return fetch('/estat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -72,7 +72,8 @@ const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const OFF_MSG = () => '<span class="tag bad">' + esc(T('Botó apagat')) + '</span> ' + esc(T("Obre Mudae a l'escriptori."));
 const NET_MSG = () => '<span class="tag bad">' + esc(T('Sense connexió')) + '</span> ' + esc(T("Obre Mudae a l'escriptori."));
 const ERR_MSG = e => '<span class="tag bad">' + esc(T("No s'ha desat")) + '</span> ' + esc(e);
-const postJSON = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json());
+// abans de cada acció, l'estat pendent al servidor: si no, la pàgina que es recarrega després el trepitjaria amb el d'abans
+const postJSON = async (path, body) => (_syncTimer && await window.syncStateNow(), fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json()));
 // Plegables (details[data-fold]): cada un es queda obert o tancat com el vas deixar, també d'un dia per l'altre (en aquest navegador)
 // si no l'has tocat mai, com ve (data-open: obert d'entrada)
 const foldOpen = (k, def = false) => { try { const v = localStorage.getItem('mudae-fold-' + k); return v == null ? def : v === '1'; } catch (e) { return def; } };
