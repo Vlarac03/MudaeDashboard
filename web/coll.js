@@ -57,7 +57,7 @@ document.getElementById('collDel').onclick = async ev => {  // ja no la fas: for
   ev.target.disabled = true;
   try {
     const j = await postJSON('/esborra', { name: cur });
-    if (j.ok) { try { localStorage.removeItem('mudae-coll'); } catch (e) {} location.reload(); }
+    if (j.ok) { try { localStorage.removeItem('mudae-coll'); } catch (e) {} if (window.syncStateNow) await window.syncStateNow(); location.reload(); }
     else { gotBar.hidden = false; gotMsg.innerHTML = ERR_MSG(j.error); ev.target.disabled = false; }
   } catch (err) { gotBar.hidden = false; gotMsg.innerHTML = NET_MSG(); ev.target.disabled = false; }
 };

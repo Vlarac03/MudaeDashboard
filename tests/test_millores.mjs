@@ -8,7 +8,8 @@ const fn = name => js.match(new RegExp(`function ${name}[\\s\\S]*?\\n}\\n`))[0];
 const BADGES = ['Bronze', 'Silver', 'Gold', 'Sapphire', 'Ruby', 'Emerald', 'Diamond'].map(n => [n, 0]);
 const num = js.match(/const num = [^\n]*/)[0];
 const costs = js.match(/const PCOST[^\n]*\n[^\n]*\n[^\n]*/)[0], lvl = js.match(/const LVL[^\n]*\n[^\n]*/)[0];
-const readFull = new Function('BADGES', [num, costs, lvl, fn('readTuBalances'), fn('readMudae')].join('\n') + 'return readMudae;')(BADGES);
+const clean = js.match(/const cleanCharName =[\s\S]*?const normName = [^\n]*/)[0];
+const readFull = new Function('BADGES', [num, costs, lvl, clean, fn('readTuBalances'), fn('readMudae')].join('\n') + 'return readMudae;')(BADGES);
 // els efectes de cada pis (fd, fdT) es proven a part; la resta de proves comparen només el que ve darrere
 const readMudae = (t, tv) => { const r = readFull(t, tv); delete r.fd; delete r.fdT; return r; };
 
@@ -379,14 +380,14 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
       COLL: coll,
       META: {},
     };
-    new Function(...Object.keys(millCtx), millJs)(...Object.values(millCtx));
-    return { els, lsMap };
+    const res = new Function(...Object.keys(millCtx), millJs + '\nreturn { millRead };')(...Object.values(millCtx));
+    return { els, lsMap, millRead: res.millRead };
   };
   const allBadges = Object.fromEntries(BADGES.map(([n]) => [n, 4]));
   const coll1 = { 'Harry Potter': [{ n: 'Harry Potter', st: 'Meu' }, { n: 'Hermione Granger', st: 'Meu' }] };
   const collBig = { ...coll1, Big: Array.from({ length: 95 }, (_, i) => ({ n: `Char ${i}`, st: 'Meu' })) };
   // 1) M.sp = 5000 sense opps i n10 = 0: recomana posar la 10 i avisa a Avui
-  let { els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000 }, coll1);
+  let { els, millRead: mr } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000 }, coll1);
   assert.match(els.perkNext.innerHTML, /\$opp Harry Potter/);
   assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Harry Potter · Millora 10/);
   // 2) M.sp = 5000 sense opps i n10 = 86 (bonus +1.720 spheres, 97 personatges): demana $mmz10+s i avisa a Avui
@@ -404,4 +405,21 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
   // 4) done10 = true (100 personatges amb la 10) sense $os i M.sp = 5000: avisa Botiga d'esferes ($os)
   ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+2.000 spheres']], opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, coll1));
   assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: \$os \(4.*000\)/);
+  // 5) M.opp antic sense la 10 + enganxar $mmz10+s amb emojis/claus/notes -> sincronitza M.opp i passa al següent personatge
+  ({ els, lsMap, millRead: mr } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, opp: { name: 'Harry Potter', levels: Array(10).fill(0) } }, coll1));
+  mr('Harry Potter · :bronzekey: (1) **1.000** <:sp:123> - 10\n');
+  const savedM = JSON.parse(lsMap['mudae-millores']);
+  assert.equal(savedM.opp.levels[9], 1);
+  assert.doesNotMatch(els.perkNext.innerHTML, /\$opp Harry Potter/);
+  assert.match(els.perkNext.innerHTML, /\$opp Hermione Granger/);
+  // 6) Matching case-insensitive i sense emojis entre M.opps i COLL
+  ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, opps: { 'harry potter 💞': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, coll1));
+  assert.doesNotMatch(els.perkNext.innerHTML, /\$opp Harry Potter/);
+  assert.match(els.perkNext.innerHTML, /\$opp Hermione Granger/);
 }
+
+// $mmz10+s amb emojis, claus, notes i negretes; i $opp amb línia en blanc o «Imagen»
+assert.deepEqual(readMudae('Harry Potter · :bronzekey: (1) **1.000** <:sp:123> - 10\nHermione Granger 💞 | fav 1.000 sp - 10', 5000), {
+  opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 'Hermione Granger': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] },
+});
+assert.equal(readMudae('Tienes 500\nHarry Potter\nImagen\n\n[LVL 0] test', 5000).opp.name, 'Harry Potter');

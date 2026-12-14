@@ -2,7 +2,7 @@
 // Estat persistent al PC (dades/estat.json): en carregar mana el servidor; qualsevol canvi s'hi desa sol
 const SERVER_STATE = /*STATE_START*/__STATE__/*STATE_END*/;
 const _ls = typeof localStorage !== 'undefined' ? localStorage : null;
-let _hydrating = false, _syncTimer = null;
+let _hydrating = false, _syncTimer = null, _dirty = false, _syncChain = Promise.resolve();
 function _snapState() {
   const out = {};
   if (!_ls) return out;
@@ -12,25 +12,48 @@ function _snapState() {
   }
   return out;
 }
-window.syncStateNow = () => {
+window._snapState = _snapState;
+function _flushOnce() {
   if (!_ls || !location.protocol.startsWith('http')) return Promise.resolve();
-  clearTimeout(_syncTimer); _syncTimer = null;
+  _dirty = false;
   return fetch('/estat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ data: _snapState() }),
     keepalive: true,
-  }).catch(() => {});
+  }).catch(() => {}).then(() => (_dirty ? _flushOnce() : undefined));
+}
+window.syncStateNow = (force = false) => {
+  if (!_ls || !location.protocol.startsWith('http')) return Promise.resolve();
+  const hadTimer = !!_syncTimer;
+  clearTimeout(_syncTimer); _syncTimer = null;
+  if (force || hadTimer || _dirty) {
+    _dirty = true;
+    _syncChain = _syncChain.then(() => (_dirty ? _flushOnce() : undefined));
+  }
+  return _syncChain;
 };
 function _scheduleSync() {
   if (_hydrating || !_ls || !location.protocol.startsWith('http')) return;
+  _dirty = true;
   clearTimeout(_syncTimer);
   _syncTimer = setTimeout(() => { window.syncStateNow(); }, 150);
 }
 if (typeof addEventListener === 'function') {
-  const _flushSync = () => { if (_syncTimer) window.syncStateNow(); };
-  addEventListener('pagehide', _flushSync);
-  addEventListener('beforeunload', _flushSync);
+  const _flushBeacon = () => {
+    if (!_ls || !location.protocol.startsWith('http') || (!_dirty && !_syncTimer)) return;
+    clearTimeout(_syncTimer); _syncTimer = null;
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      _dirty = false;
+      const ok = navigator.sendBeacon('/estat', new Blob([JSON.stringify({ data: _snapState() })], { type: 'application/json' }));
+      if (ok) return;
+      _dirty = true;
+    }
+    window.syncStateNow();
+  };
+  addEventListener('pagehide', _flushBeacon);
+  addEventListener('beforeunload', _flushBeacon);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) _flushBeacon(); });
 }
 try {
   if (_ls) {
@@ -47,7 +70,7 @@ try {
         }
       } finally { _hydrating = false; }
     } else if (Object.keys(local).length && location.protocol.startsWith('http')) {
-      window.syncStateNow();
+      window.syncStateNow(true);
     }
     const _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem, _clr = Storage.prototype.clear;
     Storage.prototype.setItem = function (k, v) {
@@ -73,7 +96,7 @@ const OFF_MSG = () => '<span class="tag bad">' + esc(T('Botó apagat')) + '</spa
 const NET_MSG = () => '<span class="tag bad">' + esc(T('Sense connexió')) + '</span> ' + esc(T("Obre Mudae a l'escriptori."));
 const ERR_MSG = e => '<span class="tag bad">' + esc(T("No s'ha desat")) + '</span> ' + esc(e);
 // abans de cada acció, l'estat pendent al servidor: si no, la pàgina que es recarrega després el trepitjaria amb el d'abans
-const postJSON = async (path, body) => (_syncTimer && await window.syncStateNow(), fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json()));
+const postJSON = async (path, body) => (await window.syncStateNow(), fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json()));
 // Plegables (details[data-fold]): cada un es queda obert o tancat com el vas deixar, també d'un dia per l'altre (en aquest navegador)
 // si no l'has tocat mai, com ve (data-open: obert d'entrada)
 const foldOpen = (k, def = false) => { try { const v = localStorage.getItem('mudae-fold-' + k); return v == null ? def : v === '1'; } catch (e) { return def; } };

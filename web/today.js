@@ -262,7 +262,7 @@ function ping() {
     if (built === null) built = j.d;
     else if (j.d !== built && !document.getElementById('stale')) document.body.insertAdjacentHTML('beforeend',
       '<div class="stale" id="stale" role="status">' + esc(T("Hi ha dades noves (desades des d'una altra pestanya)."))
-      + ' <button type="button" class="primary" onclick="location.reload()">' + esc(T('Recarregar')) + '</button></div>');
+      + ' <button type="button" class="primary" onclick="(window.syncStateNow?window.syncStateNow():Promise.resolve()).finally(()=>location.reload())">' + esc(T('Recarregar')) + '</button></div>');
   }).catch(() => {});
 }
 if (location.protocol.startsWith('http')) { ping(); setInterval(ping, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); }); }

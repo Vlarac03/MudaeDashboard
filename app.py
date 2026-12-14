@@ -137,6 +137,19 @@ def main():
         background_color="#111016",
         js_api=api,
     )
+
+    def _on_closing():
+        try:
+            snap = api._window.evaluate_js("window._snapState ? window._snapState() : null")
+            if isinstance(snap, dict) and snap:
+                mudae.save_state(snap)
+        except Exception:
+            pass
+
+    try:
+        api._window.events.closing += _on_closing
+    except Exception:
+        pass
     try:
         try:
             webview.start(gui="edgechromium", icon=str(icon))

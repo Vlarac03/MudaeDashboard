@@ -17,6 +17,10 @@ const fmtK = n => n.toLocaleString(document.documentElement.lang);
 // Nivells del $opp o del $os: Mudae posa [MAX] en lloc de [LVL n] quan ja és al màxim
 const LVL = /\[(?:LVL\s*(\d+)|MAX)\]/;
 const levelsOf = (text, max) => [...text.matchAll(new RegExp(LVL, 'g'))].slice(0, 10).map((m, i) => m[1] != null ? +m[1] : max(i + 1));
+const cleanCharName = s => String(s || '').replace(/\s*\|.*$/, '').replace(/\s*·.*$/, '')
+  .replace(/(?:<a?:\w+:\d+>|:[\w~]+:|[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F])/gu, '')
+  .replace(/^\*+|\*+$/g, '').replace(/\s+/g, ' ').trim();
+const normName = s => cleanCharName(s).toLowerCase();
 function readTuBalances(text) {
   const out = {};
   const re = /(?:Capital|Stock)\*{0,2}\s*:\s*\*{0,2}(<a?:\w+:\d+>|:[\w~]+:)?\s*(\d[\d.,]*)\*{0,2}(?:\s*(<a?:\w+:\d+>|:[\w~]+:|\b(?:sp|spheres?|ka|kakera)\b))?/gi;
@@ -48,7 +52,9 @@ function readMudae(text, tv) {
   } else if (LVL.test(text)) {
     const rows = text.split(/\r?\n/).map(l => l.trim());
     const first = rows.findIndex(l => LVL.test(l));
-    out.opp = { name: first > 0 ? rows[first - 1] : '', levels: levelsOf(text, perkMax) };
+    let idx = first - 1;
+    while (idx >= 0 && (!rows[idx] || /^(?:imagen?|character image)$/i.test(rows[idx]))) idx--;
+    out.opp = { name: idx >= 0 ? cleanCharName(rows[idx]) : '', levels: levelsOf(text, perkMax) };
     if (have) out.sp = num(have[1]);
   } else if (/\$build|\$towervalue|:tow\d+:/i.test(text)) {
     const cost = text.match(/(?:cuesta|costs?|coûte|costa|kostet)[:\s]+(\d[\d.,]*)/i);
@@ -85,14 +91,15 @@ function readMudae(text, tv) {
     out.bp = {};  // preu per nivell sense el −25 % del Ruby IV (el $k ja el porta descomptat)
     for (const n in seen) out.bp[n] = Math.round(seen[n] / (out.b.Ruby >= 4 ? 0.75 : 1));
     if (have) out.k = num(have[1]);
-  } else if (/^\s*(?:\d+\.\s+)?(.+?)\s+(?:·\s*)?(\d[\d.,]*)\s*(?:sp|:sp:)\s*-\s*([0-9,\s]+)\s*$/im.test(text)) {  // $mmz10+s: «Eevee 1.000 sp - 10»
+  } else if (/^\s*(?:\d+\.\s+)?(.+?)\s+(?:·\s*)?\*{0,2}(\d[\d.,]*)\*{0,2}\s*(?:<a?:sp:\d+>|:sp:|sp)\s*-\s*([0-9,\s]+)\s*$/im.test(text)) {  // $mmz10+s: «Eevee 1.000 sp - 10»
     const opps = {};
     for (const l of text.split(/\r?\n/)) {
-      const m = l.match(/^\s*(?:\d+\.\s+)?(.+?)\s+(?:·\s*)?(\d[\d.,]*)\s*(?:sp|:sp:)\s*-\s*([0-9,\s]+)\s*$/i);
+      const m = l.match(/^\s*(?:\d+\.\s+)?(.+?)\s+(?:·\s*)?\*{0,2}(\d[\d.,]*)\*{0,2}\s*(?:<a?:sp:\d+>|:sp:|sp)\s*-\s*([0-9,\s]+)\s*$/i);
       if (!m) continue;
       const lv = Array(10).fill(0);
       for (const p of m[3].split(',').map(x => +x.trim())) if (p >= 1 && p <= 10) lv[p - 1] = 1;
-      if (lv.some(v => v > 0)) opps[m[1].trim()] = lv;
+      const cname = cleanCharName(m[1]);
+      if (cname && lv.some(v => v > 0)) opps[cname] = lv;
     }
     if (Object.keys(opps).length) out.opps = opps;
   } else if (/^\s*(?:\d+\.\s+)?(.+?)\s+(\d[\d.,]*)\s*ka\s*$/im.test(text)) {  // $mmk=s: «Nezuko Kamado 1.866 ka»
@@ -207,7 +214,16 @@ const noEmoji = t => t.replace(/^([ \t]*)(?:<a?:\w+:\d+>|:[\w~]+:)(?![ \t]*\[\d)
 const mergeBonus = (old, add) => [...(old || []).filter(([l]) => !add.some(([a]) => a === l)), ...add];
 const hasBonus = () => !!(M.bonus && M.bonus.length);  // un de buit (d'abans de l'01/11/2026) no compta
 const wlSlots = () => { const v = bonusFacts(M.bonus).wl; return v == null ? null : 7 + v; };
-function millLoad() { try { return Object.assign({ b: {}, f: [], tv: null }, JSON.parse(localStorage.getItem('mudae-millores') || '{}')); } catch (e) { return { b: {}, f: [], tv: null }; } }
+function millLoad() {
+  try {
+    const m = Object.assign({ b: {}, f: [], tv: null }, JSON.parse(localStorage.getItem('mudae-millores') || '{}'));
+    if (m.opp && m.opp.name && m.opps) {
+      const k = normName(m.opp.name), hit = Object.entries(m.opps).find(([n]) => normName(n) === k);
+      if (hit) m.opp.levels = m.opp.levels.map((v, i) => Math.max(v || 0, hit[1][i] || 0));
+    }
+    return m;
+  } catch (e) { return { b: {}, f: [], tv: null }; }
+}
 let M = millLoad();
 const millSave = () => { try { localStorage.setItem('mudae-millores', JSON.stringify(M)); } catch (e) {} document.dispatchEvent(new Event('mudae-mill')); };
 const $id = id => document.getElementById(id);
@@ -238,8 +254,10 @@ document.addEventListener('click', ev => {
   const p = ev.target.closest && ev.target.closest('[data-p10]');
   if (p) {  // la millora 10 a un personatge recomanat (sense $opp enganxat): s'apunta sense tornar a enganxar el $mmz10+s
     undoState = JSON.stringify(M);
-    const lv = [...((M.opps || {})[p.dataset.p10] || Array(10).fill(0))]; lv[9] = 1;
-    M.opps = { ...M.opps, [p.dataset.p10]: lv }; if (M.sp != null) M.sp = Math.max(0, M.sp - 1000);
+    const k = normName(p.dataset.p10), hit = Object.keys(M.opps || {}).find(n => normName(n) === k) || p.dataset.p10;
+    const lv = [...((M.opps || {})[hit] || Array(10).fill(0))]; lv[9] = 1;
+    M.opps = { ...M.opps, [hit]: lv }; if (M.sp != null) M.sp = Math.max(0, M.sp - 1000);
+    if (M.opp && M.opp.name && normName(M.opp.name) === k) M.opp.levels[9] = 1;
     M.at = { ...M.at, '$opp': Date.now() }; millSave(); millDraw();
     millMsg.innerHTML = '<span class="tag good">' + esc(T('Apuntat')) + '</span> <button type="button" class="tab" data-undo="1">' + esc(T('Desfer')) + '</button>';
   }
@@ -397,12 +415,12 @@ function millDraw() {
   // per on començar (desplegable): una sèrie teva o, per defecte, els que tenen més claus; amb empat, sèrie per sèrie i per nom
   const serOf = {};
   if (typeof COLL !== 'undefined') for (const [s, list] of Object.entries(COLL)) for (const c of list) if (c.st === 'Meu') serOf[c.n] ||= s;
-  const has10Set = new Set(has10);
+  const has10Set = new Set(has10), has10Norm = new Set(has10.map(normName));
   const ordSel = $id('perkOrd'), serStats = [];
   if (typeof COLL !== 'undefined') for (const opt of ordSel.options) {
     if (!opt.value || !COLL[opt.value]) continue;
     const mine = COLL[opt.value].filter(c => c.st === 'Meu');
-    const done = mine.filter(c => has10Set.has(c.n)).length;
+    const done = mine.filter(c => has10Norm.has(normName(c.n))).length;
     opt.textContent = `${opt.value} (${done}/${mine.length})`;
     serStats.push({ s: opt.value, done, total: mine.length });
   }
@@ -416,7 +434,8 @@ function millDraw() {
     }
   }
   const pick = ordSel.value, inPick = new Set(pick && COLL[pick] ? COLL[pick].map(c => c.n) : []);
-  const allCands = Object.keys(serOf).filter(n => !has10Set.has(n) && n !== (M.opp && M.opp.name))
+  const oppNorm = M.opp && M.opp.name ? normName(M.opp.name) : '';
+  const allCands = Object.keys(serOf).filter(n => !has10Norm.has(normName(n)) && normName(n) !== oppNorm)
     .sort((a, b) => (keyOf[b] || 0) - (keyOf[a] || 0) || ((M.ka && M.ka[b]) || 0) - ((M.ka && M.ka[a]) || 0) || serOf[a].localeCompare(serOf[b]) || a.localeCompare(b));
   const cands = (pick ? allCands.filter(n => inPick.has(n)) : allCands).slice(0, 3);
   const fallbackCands = allCands.slice(0, 3);
@@ -532,14 +551,33 @@ function millRead(text) {
   const mmzCount = got.opps ? Object.keys(got.opps).length : 0;
   if (got.nf != null && !got.f) Object.assign(got, towerFromKt(M, got.nf));  // si el $kt porta les marques, manen elles
   if (got.opps) {
-    const merged = Object.assign({}, M.opps);
+    const merged = {}, byNorm = {};
+    for (const [rawName, lv] of Object.entries(M.opps || {})) {
+      const k = normName(rawName), cname = cleanCharName(rawName) || rawName;
+      if (!k) continue;
+      const tgt = byNorm[k] || cname;
+      byNorm[k] = tgt;
+      merged[tgt] = lv.map((v, i) => Math.max((merged[tgt] || [])[i] || 0, v));
+    }
     for (const [name, lv] of Object.entries(got.opps)) {
-      const prev = merged[name] || [];
-      merged[name] = lv.map((v, i) => Math.max(prev[i] || 0, v));
+      const k = normName(name), cname = cleanCharName(name) || name;
+      if (!k) continue;
+      const tgt = byNorm[k] || cname;
+      byNorm[k] = tgt;
+      merged[tgt] = lv.map((v, i) => Math.max((merged[tgt] || [])[i] || 0, v));
     }
     got.opps = merged;
+    if (M.opp && M.opp.name) {
+      const tgt = byNorm[normName(M.opp.name)];
+      if (tgt && merged[tgt]) got.opp = { name: tgt, levels: M.opp.levels.map((v, i) => Math.max(v || 0, merged[tgt][i] || 0)) };
+    }
   }
-  if (got.opp && got.opp.name) got.opps = Object.assign({}, got.opps || M.opps, { [got.opp.name]: got.opp.levels });
+  if (got.opp && got.opp.name) {
+    const base = Object.assign({}, got.opps || M.opps), k = normName(got.opp.name);
+    const hit = Object.keys(base).find(n => normName(n) === k) || got.opp.name;
+    got.opp = { name: hit, levels: got.opp.levels };
+    got.opps = Object.assign(base, { [hit]: got.opp.levels });
+  }
   if (got.bonus) got.bonus = mergeBonus(M.bonus, got.bonus);
   if (got.keys) got.keys = mergeBonus(M.keys, got.keys).sort((a, b) => b[1] - a[1]);  // el $mmy=s va per pàgines o per privat: s'ajunten
   const now = Date.now(), at = { ...M.at };  // quan has enganxat cada cosa: si fa massa, el tauler t'ho diu

@@ -14,7 +14,7 @@ espBtn.onclick = async () => {
   espBtn.disabled = true; espMsg.textContent = T('Desant…');
   try {
     const j = await postJSON('/especial', { name: espName.value.trim(), text: espText.value });
-    if (j.ok) { try { localStorage.setItem('mudae-coll', espName.value.trim()); } catch (e) {} location.reload(); }
+    if (j.ok) { try { localStorage.setItem('mudae-coll', espName.value.trim()); } catch (e) {} if (window.syncStateNow) await window.syncStateNow(); location.reload(); }
     else { espMsg.innerHTML = ERR_MSG(j.error); espSync(); }
   } catch (err) { espMsg.innerHTML = NET_MSG(); espSync(); }
 };
