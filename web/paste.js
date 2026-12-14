@@ -16,6 +16,7 @@ function pasteOne(text, area = tuText, msg = tuMsg) {  // area i msg: la casella
     RS = learnResets(RS, readResets(text), Date.now());  // el rellotge, amb els reinicis del teu servidor
     try { localStorage.setItem('mudae-reinici', JSON.stringify(RS)); } catch (e) {}
     powerDraw(); resetDraw(); applyTu(tu, Date.now()); pendDraw(); area.value = '';
+    if (typeof window !== 'undefined' && window.syncStateNow) window.syncStateNow(true);
     msg.innerHTML = '<span class="tag good">' + esc(T('Marcat segons el $tu')) + '</span>';
     return;
   }

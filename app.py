@@ -99,6 +99,14 @@ class Api:
             except Exception:
                 pass
 
+    def save_state(self, data, base_rev=None):
+        """Saves dashboard state directly via pywebview IPC with stale-revision protection."""
+        try:
+            ok, rev = mudae.save_state_checked(data, base_rev)
+            return {"ok": ok, "stale": not ok, "rev": rev}
+        except (ValueError, OSError) as ex:
+            return {"ok": False, "error": str(ex)}
+
 
 def _start_http(on_quit):
     port = mudae.PORT
@@ -140,9 +148,9 @@ def main():
 
     def _on_closing():
         try:
-            snap = api._window.evaluate_js("window._snapState ? window._snapState() : null")
-            if isinstance(snap, dict) and snap:
-                mudae.save_state(snap)
+            res = api._window.evaluate_js("window._snapStateWithRev ? window._snapStateWithRev() : null")
+            if isinstance(res, dict) and isinstance(res.get("data"), dict) and res["data"]:
+                mudae.save_state_checked(res["data"], res.get("rev"))
         except Exception:
             pass
 

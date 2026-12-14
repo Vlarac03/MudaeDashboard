@@ -87,6 +87,6 @@ if (bkMenuBtn) {
     if (location.protocol.startsWith('http')) return bkExportBtn.click();
     if (typeof go === 'function') go('eines');
     const bk = document.getElementById('bk');
-    if (bk) { bk.open = true; bk.scrollIntoView({ block: 'start' }); }
+    if (bk) { bk.open = true; requestAnimationFrame(() => bk.scrollIntoView({ block: 'start' })); }
   };
 }

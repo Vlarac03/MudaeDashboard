@@ -294,7 +294,7 @@ assert.equal(notTu(kEsFull), true);
   });
   const els = Object.fromEntries(['haremKa', 'millSum', 'millMiss', 'towerBox', 'badgeBox', 'perkBox', 'shopBox',
     'bonusNext', 'bonusFold', 'bonusAll', 'badgeNext', 'badgeMax', 'kakeraNext', 'millG2', 'v-mill',
-    'towerValue', 'towerNum', 'towerNext', 'perkWho', 'perkOrd', 'perkKeys', 'perkNext', 'perkList',
+    'towerValue', 'towerNum', 'towerNext', 'perk10Tag', 'perkWho', 'perkOrd', 'perkKeys', 'perkNext', 'perkList',
     'shopNext', 'alertsList', 'alertsN', 'alertsBox', 'millMsg'].map(id => [id, makeEl()]));
   const doc = {
     documentElement: { lang: 'ca' },
@@ -318,7 +318,9 @@ assert.equal(notTu(kEsFull), true);
     META: {},
   };
   new Function(...Object.keys(millCtx), millJs)(...Object.values(millCtx));
-  assert.match(els.perkWho.textContent, /Amb la millora 10: 1/);
+  assert.match(els.perk10Tag.textContent, /Millora 10: 1 \(\+20 esferes\/dia\)/);
+  assert.equal(els.perk10Tag.hidden, false);
+  assert.equal(els.perkWho.textContent, '');
   assert.match(els.perkNext.innerHTML, /\$opp Harry Potter/);
   assert.match(els.perkNext.innerHTML, /La pots pagar/);
   assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Harry Potter · Millora 10/);
@@ -357,8 +359,10 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
     });
     const els = Object.fromEntries(['haremKa', 'millSum', 'millMiss', 'towerBox', 'badgeBox', 'perkBox', 'shopBox',
       'bonusNext', 'bonusFold', 'bonusAll', 'badgeNext', 'badgeMax', 'kakeraNext', 'millG2', 'v-mill',
-      'towerValue', 'towerNum', 'towerNext', 'perkWho', 'perkOrd', 'perkKeys', 'perkNext', 'perkList',
+      'towerValue', 'towerNum', 'towerNext', 'perk10Tag', 'perkWho', 'perkMode', 'perkOrdWrap', 'perkOrd', 'perkKeys', 'perkNext', 'perkList',
       'shopNext', 'alertsList', 'alertsN', 'alertsBox', 'millMsg'].map(id => [id, makeEl()]));
+    els.perkMode.value = 'auto';
+    els.perkMode.options = ['auto', 'p10', 'keys', 'shop'].map(v => ({ value: v, textContent: v }));
     const doc = {
       documentElement: { lang: 'ca' },
       getElementById: id => els[id] || makeEl(),
@@ -416,6 +420,28 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
   ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, opps: { 'harry potter 💞': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, coll1));
   assert.doesNotMatch(els.perkNext.innerHTML, /\$opp Harry Potter/);
   assert.match(els.perkNext.innerHTML, /\$opp Hermione Granger/);
+  // 7) Merge de M.keys per normName sense duplicats i matching normalitzat de keys/ka a millDraw
+  ({ els, lsMap, millRead: mr } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, keys: [['Harry Potter', 2]], ka: { 'HERMIONE GRANGER 💞': 2500 } }, coll1));
+  mr('1. harry potter 💞 · :silverkey: (15)\n');
+  const savedKeys = JSON.parse(lsMap['mudae-millores']).keys;
+  assert.equal(savedKeys.length, 1);
+  assert.equal(savedKeys[0][1], 15);
+  assert.match(els.perkNext.innerHTML, /\$opp Harry Potter[^\n]*15 claus/);
+  // 8) #perkMode = 'p10' permet continuar posant la millora 10 amb n10 >= 100
+  ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+2.000 spheres']], opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, coll1, { 'mudae-perkMode': 'p10' }));
+  assert.match(els.perkNext.innerHTML, /\$opp Hermione Granger/);
+  assert.match(els.perkNext.innerHTML, /\+8 esferes al dia/);
+  assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Hermione Granger · Millora 10/);
+  // 9) #perkMode = 'shop' desbloqueja la botiga ($os) encara que n10 < 100
+  ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+200 spheres']], opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, collBig, { 'mudae-perkMode': 'shop' }));
+  assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: \$os \(4.*000\)/);
+  // 10) #perk10Tag mostra el recompte tant amb M.opp com sense, i s'amaga amb n10 = 0
+  ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000 }, coll1));
+  assert.equal(els.perk10Tag.hidden, true);
+  ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+1.720 spheres']], opp: { name: 'Harry Potter', levels: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, collBig));
+  assert.equal(els.perk10Tag.hidden, false);
+  assert.match(els.perk10Tag.textContent, /Millora 10: 86 \(\+1.*720 esferes\/dia\)/);
+  assert.equal(els.perkWho.textContent, 'Nivells de Harry Potter');
 }
 
 // $mmz10+s amb emojis, claus, notes i negretes; i $opp amb línia en blanc o «Imagen»
@@ -423,3 +449,11 @@ assert.deepEqual(readMudae('Harry Potter · :bronzekey: (1) **1.000** <:sp:123> 
   opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 'Hermione Granger': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] },
 });
 assert.equal(readMudae('Tienes 500\nHarry Potter\nImagen\n\n[LVL 0] test', 5000).opp.name, 'Harry Potter');
+// $mmk=s i $mmy=s amb emojis, notes, negretes i numeració
+assert.deepEqual(readMudae('1. Nezuko Kamado 💞 | fav **1.866** <:kakera:123>\nFrieren 1.766 ka', 5000), {
+  ka: { 'Nezuko Kamado': 1866, Frieren: 1766 }, kaTotal: 3632,
+});
+assert.deepEqual(readMudae('1. Hello Kitty 💞 · :silverkey: (3)\nFrieren | fav · (12)', 5000), {
+  keys: [['Frieren', 12], ['Hello Kitty', 3]],
+});
+assert.equal(readMudae('Stock: 100 · (1)', 5000).keys, undefined);

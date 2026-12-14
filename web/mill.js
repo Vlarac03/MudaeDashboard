@@ -17,10 +17,10 @@ const fmtK = n => n.toLocaleString(document.documentElement.lang);
 // Nivells del $opp o del $os: Mudae posa [MAX] en lloc de [LVL n] quan ja és al màxim
 const LVL = /\[(?:LVL\s*(\d+)|MAX)\]/;
 const levelsOf = (text, max) => [...text.matchAll(new RegExp(LVL, 'g'))].slice(0, 10).map((m, i) => m[1] != null ? +m[1] : max(i + 1));
-const cleanCharName = s => String(s || '').replace(/\s*\|.*$/, '').replace(/\s*·.*$/, '')
+const cleanCharName = (typeof window !== 'undefined' && window.cleanCharName) || (s => String(s || '').replace(/\s*\|.*$/, '').replace(/\s*·.*$/, '')
   .replace(/(?:<a?:\w+:\d+>|:[\w~]+:|[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F])/gu, '')
-  .replace(/^\*+|\*+$/g, '').replace(/\s+/g, ' ').trim();
-const normName = s => cleanCharName(s).toLowerCase();
+  .replace(/^\*+|\*+$/g, '').replace(/\s+/g, ' ').trim());
+const normName = (typeof window !== 'undefined' && window.normName) || (s => cleanCharName(s).toLowerCase());
 function readTuBalances(text) {
   const out = {};
   const re = /(?:Capital|Stock)\*{0,2}\s*:\s*\*{0,2}(<a?:\w+:\d+>|:[\w~]+:)?\s*(\d[\d.,]*)\*{0,2}(?:\s*(<a?:\w+:\d+>|:[\w~]+:|\b(?:sp|spheres?|ka|kakera)\b))?/gi;
@@ -102,20 +102,21 @@ function readMudae(text, tv) {
       if (cname && lv.some(v => v > 0)) opps[cname] = lv;
     }
     if (Object.keys(opps).length) out.opps = opps;
-  } else if (/^\s*(?:\d+\.\s+)?(.+?)\s+(\d[\d.,]*)\s*ka\s*$/im.test(text)) {  // $mmk=s: «Nezuko Kamado 1.866 ka»
-    const ka = {}, tot = text.match(/Total value:\s*(\d[\d.,]*)/i);
+  } else if (/^\s*(?:\d+\.\s+)?(.+?)\s+\*{0,2}(\d[\d.,]*)\*{0,2}\s*(?:ka|:kakera:|<a?:kakera:\d+>)\s*$/im.test(text) && !/^\s*(?:Capital|Stock)\*{0,2}:/im.test(text)) {  // $mmk=s: «Nezuko Kamado 1.866 ka»
+    const ka = {}, tot = text.match(/Total value:\s*\*{0,2}(\d[\d.,]*)\*{0,2}/i);
     for (const l of text.split(/\r?\n/)) {
-      const m = l.match(/^\s*(?:\d+\.\s+)?(.+?)\s+(\d[\d.,]*)\s*ka\s*$/i);
-      if (m) ka[m[1].trim()] = num(m[2]);
+      const m = l.match(/^\s*(?:\d+\.\s+)?(.+?)\s+\*{0,2}(\d[\d.,]*)\*{0,2}\s*(?:ka|:kakera:|<a?:kakera:\d+>)\s*$/i);
+      const cname = m && cleanCharName(m[1]);
+      if (cname && !/^Total value\b/i.test(cname)) ka[cname] = num(m[2]);
     }
     const ks = Object.keys(ka);
     if (ks.length && (tot || ks.length >= 2)) {
       out.ka = ka;
       out.kaTotal = tot ? num(tot[1]) : Object.values(ka).reduce((a, b) => a + b, 0);
     }
-  } else if (/^.+?·.*\(\d+\)\s*$/m.test(text) && !/Capital:/i.test(text)) {  // $mmy= / $mmy=s: «Lanie Parish · 🔑 (1)», els que tenen claus
-    out.keys = text.split(/\r?\n/).map(l => l.match(/^\s*(.+?)\s*·.*\((\d+)\)\s*$/)).filter(Boolean)
-      .map(m => [m[1], +m[2]]).sort((a, b) => b[1] - a[1]);
+  } else if (/^.+?·.*\(\d+\)\s*$/m.test(text) && !/Capital:|Stock:/i.test(text)) {  // $mmy= / $mmy=s: «Lanie Parish · 🔑 (1)», els que tenen claus
+    out.keys = text.split(/\r?\n/).map(l => l.match(/^\s*(?:\d+\.\s+)?(.+?)\s*·.*\((\d+)\)\s*$/)).filter(Boolean)
+      .map(m => [cleanCharName(m[1]), +m[2]]).filter(([n]) => n).sort((a, b) => b[1] - a[1]);
   } else if (/(?:Capital|Stock)\*{0,2}:/i.test(text)) {  // $tu: «Capital: 4.532:kakera:» i, a la part de les esferes, «Capital: 1.725 :sp:»
     Object.assign(out, readTuBalances(text));
   }
@@ -225,7 +226,7 @@ function millLoad() {
   } catch (e) { return { b: {}, f: [], tv: null }; }
 }
 let M = millLoad();
-const millSave = () => { try { localStorage.setItem('mudae-millores', JSON.stringify(M)); } catch (e) {} document.dispatchEvent(new Event('mudae-mill')); };
+const millSave = () => { try { localStorage.setItem('mudae-millores', JSON.stringify(M)); if (typeof window !== 'undefined' && window.syncStateNow) window.syncStateNow(true); } catch (e) {} document.dispatchEvent(new Event('mudae-mill')); };
 const $id = id => document.getElementById(id);
 // «Fet»: ho has comprat a Mudae; el tauler apunta el nivell nou i descompta el que costa, sense tornar a enganxar el $k, $kt, $opp o $os.
 // Es pot desfer (només l'última vegada: la còpia d'abans és a la memòria).
@@ -283,7 +284,7 @@ function staleAlerts() {
       ...Object.entries(M.at || {}).filter(([, t]) => Math.floor((Date.now() - t) / 864e5) >= 7).map(([c]) => c === '$opp' ? '$mmz10+s' : c)];
     if (weekly.length) {
       const goEines = weekly.length === 1 && weekly[0] === '$imaa+os';
-      rows.push(`<li class="stale-alert"><span class="tag">${esc(T('Setmanal'))}</span><span>${esc(T('Toca posar al dia (fa més de 7 dies): {list}', { list: weekly.join(' · ') }))}</span><button type="button" class="go" data-goto="${goEines ? 'eines' : 'mill'}">${esc(goEines ? T('Posar al dia') : T('Millores'))} →</button></li>`);
+      rows.push(`<li class="stale-alert"><span class="tag">${esc(T('Setmanal'))}</span><span>${esc(T('Toca posar al dia (fa més de 7 dies): {list}', { list: weekly.join(' · ') }))}</span><button type="button" class="go" data-goto="${goEines ? 'eines' : 'mill'}"${goEines ? ' data-gen="totes"' : ''}>${esc(goEines ? T('Posar al dia') : T('Millores'))} →</button></li>`);
       noti.push(weekly.join(', '));
     }
   }
@@ -389,8 +390,14 @@ function millDraw() {
   $id('towerNext').innerHTML = html;
   // esferes: els nivells del personatge que has enganxat (o els que tenen la 10 del $mmz10+s)
   const has10 = Object.entries(M.opps || {}).filter(([, lv]) => lv[9] >= 1).map(([n]) => n);
+  const n10 = Math.max(has10.length, BF.oh != null ? p10Count(BF.oh) : 0);  // el $bonus els compta tots, també els que no has enganxat
+  const p10Tag = $id('perk10Tag');
+  if (p10Tag) {
+    p10Tag.hidden = n10 <= 0;
+    if (n10 > 0) p10Tag.textContent = T('Millora 10: {n} (+{e} esferes/dia)', { n: n10, e: fmtK(p10Spheres(n10)) });
+  }
   $id('perkWho').textContent = M.opp ? T('Nivells de {name}', { name: M.opp.name || '?' })
-    : has10.length ? T('Amb la millora 10: {n} (+{e} esferes al primer $oh del dia)', { n: has10.length, e: p10Spheres(has10.length) })
+    : has10.length ? ''
     : T('Enganxa un $opp <personatge> per veure-hi els nivells');
   document.querySelectorAll('[data-perk]').forEach(el => {
     const v = M.opp ? M.opp.levels[+el.dataset.perk - 1] : undefined;
@@ -406,12 +413,18 @@ function millDraw() {
       + (d ? `<br><span class="muted" style="font-size:13px">${esc(d)}</span>` : '') + '</li>'; }).join(''); };
   // Què val més la pena (wiki de Mudae, «Ourospheres»): la 10 dona +20 esferes cada dia a cada personatge que la té, encara que no et surti,
   // fins a 100 personatges (després, 8), i es paga en 50 dies. Les 1-9 només funcionen quan et surt el personatge: només als que et surten sovint.
-  const keyOf = Object.fromEntries(M.keys || []), kOpp = M.opp ? keyOf[M.opp.name] || 0 : 0, often = kOpp >= KEYS_OFTEN;
-  const n10 = Math.max(has10.length, BF.oh != null ? p10Count(BF.oh) : 0);  // el $bonus els compta tots, també els que no has enganxat
+  const keyOfNorm = Object.fromEntries((M.keys || []).map(([n, v]) => [normName(n), v]));
+  const kaNorm = Object.fromEntries(Object.entries(M.ka || {}).map(([n, v]) => [normName(n), v]));
+  const oppsNorm = Object.fromEntries(Object.entries(M.opps || {}).map(([n, lv]) => [normName(n), lv]));
+  const kOpp = M.opp ? keyOfNorm[normName(M.opp.name)] || 0 : 0, often = kOpp >= KEYS_OFTEN;
   // on posar la 10: personatges de les teves col·leccions (no els regalaràs), primer els que tenen més claus
   const mineColl = typeof COLL === 'undefined' ? [] : Object.values(COLL).flat().filter(c => c.st === 'Meu').map(c => c.n);
   // fins on la 10: a tots els personatges de les teves col·leccions, i com a molt a 100 (després en dona 8). Llavors, para i passa a la botiga.
-  const keepers = new Set(mineColl).size, goal10 = Math.min(100, keepers || 100), done10 = n10 >= goal10;
+  const mode = ($id('perkMode') && $id('perkMode').value) || 'auto';
+  const force10 = mode === 'p10', forceKeys = mode === 'keys', forceShop = mode === 'shop';
+  const ordWrap = $id('perkOrdWrap'); if (ordWrap) ordWrap.hidden = forceKeys || forceShop;
+  const keepers = new Set(mineColl).size, goal10 = Math.min(100, keepers || 100);
+  const done10 = force10 ? false : (forceKeys || forceShop) ? true : n10 >= goal10;
   // per on començar (desplegable): una sèrie teva o, per defecte, els que tenen més claus; amb empat, sèrie per sèrie i per nom
   const serOf = {};
   if (typeof COLL !== 'undefined') for (const [s, list] of Object.entries(COLL)) for (const c of list) if (c.st === 'Meu') serOf[c.n] ||= s;
@@ -430,16 +443,16 @@ function millDraw() {
       .sort((a, b) => b.done - a.done || (a.total - a.done) - (b.total - b.done) || a.s.localeCompare(b.s))[0];
     if (nextSer) {
       ordSel.value = nextSer.s;
-      try { localStorage.setItem('mudae-perkOrd', nextSer.s); } catch (e) {}
+      try { localStorage.setItem('mudae-perkOrd', nextSer.s); if (typeof window !== 'undefined' && window.syncStateNow) window.syncStateNow(true); } catch (e) {}
     }
   }
   const pick = ordSel.value, inPick = new Set(pick && COLL[pick] ? COLL[pick].map(c => c.n) : []);
   const oppNorm = M.opp && M.opp.name ? normName(M.opp.name) : '';
   const allCands = Object.keys(serOf).filter(n => !has10Norm.has(normName(n)) && normName(n) !== oppNorm)
-    .sort((a, b) => (keyOf[b] || 0) - (keyOf[a] || 0) || ((M.ka && M.ka[b]) || 0) - ((M.ka && M.ka[a]) || 0) || serOf[a].localeCompare(serOf[b]) || a.localeCompare(b));
+    .sort((a, b) => (keyOfNorm[normName(b)] || 0) - (keyOfNorm[normName(a)] || 0) || (kaNorm[normName(b)] || 0) - (kaNorm[normName(a)] || 0) || serOf[a].localeCompare(serOf[b]) || a.localeCompare(b));
   const cands = (pick ? allCands.filter(n => inPick.has(n)) : allCands).slice(0, 3);
   const fallbackCands = allCands.slice(0, 3);
-  const about = n => [serOf[n], M.keys ? (keyOf[n] === 1 ? T('1 clau') : T('{n} claus', { n: keyOf[n] || 0 })) : '', M.ka && M.ka[n] ? fmtK(M.ka[n]) + ' ka' : ''].filter(Boolean).join(' · ');
+  const about = n => { const kn = keyOfNorm[normName(n)] || 0, kav = kaNorm[normName(n)]; return [serOf[n], M.keys ? (kn === 1 ? T('1 clau') : T('{n} claus', { n: kn })) : '', kav ? fmtK(kav) + ' ka' : ''].filter(Boolean).join(' · '); };
   // la millora 10 a uns quants personatges, amb el que costen sumades i si les pots pagar amb `budget` esferes
   const put10 = (names, budget) => names.map((n, i) => `<li><button class="cmd" data-copy="${esc('$opp ' + n)}">${esc('$opp ' + n)}</button> <b>${esc(T('Millora {n}', { n: 10 }))}</b> · ${fmtK(1000)}`
     + (about(n) ? ` <span class="muted" style="font-size:13px">· ${esc(about(n))}</span>` : '')
@@ -452,13 +465,15 @@ function millDraw() {
   // Fase final: la 10 a tots i la botiga al màxim en el que et serveix. Queden les millores 1-9 als personatges, que fan útil més botiga.
   const stage3 = done10 && !!M.shop && !shopBuys.length;
   // La botiga només reforça el que ja has posat als personatges, i el primer nivell costa 4.000: abans, les 9, 5, 4, 3 i 2 als que et surten sovint (wiki «Perks / Level»)
-  const perksDone = Object.entries(M.opps || {}).filter(([n]) => (keyOf[n] || 0) >= KEYS_OFTEN).every(([, lv]) => [9, 5, 4, 3, 2].every(n => lv[n - 1] >= perkMax(n)));
-  const shopOk = done10 && perksDone;
+  const perksDone = Object.entries(M.opps || {}).filter(([n]) => (keyOfNorm[normName(n)] || 0) >= KEYS_OFTEN).every(([, lv]) => [9, 5, 4, 3, 2].every(n => lv[n - 1] >= perkMax(n)));
+  const shopOk = forceShop ? true : (force10 || forceKeys) ? false : (done10 && perksDone);
   const STAGE3 = T('Ja tens la 10 a tots i la botiga al màxim en el que et serveix. Ara, les millores 1-9 als personatges, primer als que et surten més: cada una que posis fa útil un nivell més de la botiga ($os).');
   let perkHtml;
   const R = M.opp && !often && !done10 ? refundPlan(M.opp.levels) : null;
   const hasOpps = Object.keys(M.opps || {}).length > 0;
-  const oftenTodo = (M.keys || []).filter(([n, k]) => k >= KEYS_OFTEN && ![9, 5, 4, 3, 2].every(p => ((M.opps || {})[n] || [])[p - 1] >= perkMax(p))).map(([n]) => n).slice(0, 3);
+  const keysPool = (M.keys || []).filter(([n]) => ![9, 5, 4, 3, 2].every(p => (oppsNorm[normName(n)] || [])[p - 1] >= perkMax(p)));
+  const oftenKeys = keysPool.filter(([, k]) => k >= KEYS_OFTEN);
+  const oftenTodo = (oftenKeys.length || !forceKeys ? oftenKeys : keysPool).map(([n]) => n).slice(0, 3);
   const oftenBtns = () => oftenTodo.map(n => `<li><button class="cmd" data-copy="${esc('$opp ' + n)}">${esc('$opp ' + n)}</button> <span class="muted" style="font-size:13px">${esc(about(n))}</span></li>`).join('');
   const suggest10 = () => {
     const list = cands.length ? cands : fallbackCands;
@@ -491,7 +506,7 @@ function millDraw() {
       + put10([name, ...cands].slice(0, Math.max(1, Math.min(4, Math.floor(budget / 1000)))), budget);
     if (budget >= 1000) ready.push(['perkBox', T('Esferes'), '$or ' + name + ' · ' + T('Millora {n}', { n: 10 }), 1000]);
   } else {
-    const buys = nextBuys(M.opp.levels, done10 && (often || stage3) ? POST10 : often || stage3 ? PORD : n10 < 100 ? [10] : [], perkMax, perkCost);
+    const buys = nextBuys(M.opp.levels, done10 && (often || stage3) ? POST10 : often || stage3 ? PORD : (force10 || n10 < 100) ? [10] : [], perkMax, perkCost);
     perkHtml = buyList(buys, ('$opp ' + M.opp.name).trim(), PDESC, 'perk');
     if (buys.length && M.sp >= buys[0].cost) ready.push(['perkBox', T('Esferes'), `${M.opp.name} · ${T('Millora {n}', { n: buys[0].n })} · LVL ${buys[0].l}`, buys[0].cost]);
     if (!perkHtml && !often && !stage3) {  // aquest ja té la 10: la 10, a uns altres, o, si ja la tenen tots, la botiga
@@ -509,16 +524,18 @@ function millDraw() {
       perkHtml = li(T('Aquest personatge ja el tens millorat del tot.')) + nextMax.map(n => `<li><button class="cmd" data-copy="${esc('$opp ' + n)}">${esc('$opp ' + n)}</button> <span class="muted" style="font-size:13px">${esc(about(n))}</span></li>`).join('');
     }
   }
-  if (M.opp || hasOpps) {  // per què
+  if (M.opp || hasOpps || force10 || forceKeys || forceShop) {  // per què
+    const nextGain = n10 < 200 ? 8 : n10 < 300 ? 4 : 2;
     perkHtml += '<li class="muted">' + esc(often
       ? T('Et surt sovint ({n} claus): les millores 1-5 hi valen la pena.', { n: kOpp })
       : stage3 ? STAGE3
       : done10 ? T('Ja tens la millora 10 a {n} personatges: tots els de les teves col·leccions, o 100. A partir d\'aquí, les millores 9, 5, 4, 3 i 2 als que et surten sovint i, després, la botiga ($os).', { n: n10 })
+      : force10 && n10 >= 100 ? T('Ja en tens {n} amb la millora 10: a partir de 100 dona +{g} esferes al dia cadascun (de 101 a 200: +8; 201 a 300: +4; després: +2).', { n: n10, g: nextGain })
       : T('Primer, la millora 10 a tots els teus personatges que no regalaràs (en tens {n} de {t}): +20 esferes cada dia cadascun, encara que no et surtin. Les altres només funcionen quan et surt el personatge: posa-les als que tinguin 10 claus o més.', { n: n10, t: goal10 })) + '</li>';
   }
   const top5 = (M.keys || []).slice(0, 5);
   $id('perkKeys').innerHTML = !M.keys ? esc(T('Enganxa el $mmy=s per saber quins et surten més.'))
-    : top5.map(([name, n]) => `<button class="cmd" data-copy="${esc('$opp ' + name)}">${esc(name)}</button> <span class="muted" style="font-size:13px">${esc((n === 1 ? T('1 clau') : T('{n} claus', { n })) + (M.ka && M.ka[name] ? ' · ' + fmtK(M.ka[name]) + ' ka' : ''))}</span>`).join('<br>')
+    : top5.map(([name, n]) => `<button class="cmd" data-copy="${esc('$opp ' + name)}">${esc(name)}</button> <span class="muted" style="font-size:13px">${esc((n === 1 ? T('1 clau') : T('{n} claus', { n })) + (kaNorm[normName(name)] ? ' · ' + fmtK(kaNorm[normName(name)]) + ' ka' : ''))}</span>`).join('<br>')
       + (top5.length && top5[0][1] < KEYS_OFTEN ? '<br><span class="muted" style="font-size:13px">' + esc(T('Encara cap no et surt prou: de moment, la millora 10.')) + '</span>' : '');
   $id('perkNext').innerHTML = perkHtml;
   // els personatges que has enganxat amb el $opp (Mudae no té cap llista dels millorats)
@@ -579,7 +596,15 @@ function millRead(text) {
     got.opps = Object.assign(base, { [hit]: got.opp.levels });
   }
   if (got.bonus) got.bonus = mergeBonus(M.bonus, got.bonus);
-  if (got.keys) got.keys = mergeBonus(M.keys, got.keys).sort((a, b) => b[1] - a[1]);  // el $mmy=s va per pàgines o per privat: s'ajunten
+  if (got.keys) {
+    const byK = new Map();
+    for (const [n, v] of [...(M.keys || []), ...got.keys]) {
+      const k = normName(n), cn = cleanCharName(n) || n;
+      if (!k) continue;
+      byK.set(k, [byK.has(k) ? byK.get(k)[0] : cn, v]);
+    }
+    got.keys = [...byK.values()].sort((a, b) => b[1] - a[1]);  // el $mmy=s va per pàgines o per privat: s'ajunten
+  }
   const now = Date.now(), at = { ...M.at };  // quan has enganxat cada cosa: si fa massa, el tauler t'ho diu
   for (const [key, here] of [['$kt', got.nf != null || got.ktCost], ['$k', got.b], ['$opp', got.opp || mmzCount], ['$os', got.shop], ['$mmy=s', got.keys], ['$mmk=s', got.ka], ['$bonus', got.bonus]]) if (here) at[key] = now;
   got.at = at;
@@ -623,12 +648,17 @@ document.addEventListener('change', ev => {
   else return;
   millSave(); millDraw();
 });
-{ // el desplegable de la millora 10: les sèries on tens algun personatge, per ordre alfabètic (es recorda)
+{ // el desplegable de què vols fer amb les esferes i per on començar (es recorden)
+  const mSel = $id('perkMode');
+  if (mSel) {
+    try { const v = localStorage.getItem('mudae-perkMode'); if (v && [...mSel.options].some(o => o.value === v)) mSel.value = v; } catch (e) {}
+    mSel.onchange = () => { try { localStorage.setItem('mudae-perkMode', mSel.value); if (typeof window !== 'undefined' && window.syncStateNow) window.syncStateNow(true); } catch (e) {} millDraw(); };
+  }
   const sel = $id('perkOrd');
   if (typeof COLL !== 'undefined') Object.keys(COLL).filter(s => COLL[s].some(c => c.st === 'Meu')).sort((a, b) => a.localeCompare(b))
     .forEach(s => sel.add(new Option(s, s)));
   try { const v = localStorage.getItem('mudae-perkOrd'); if (v && [...sel.options].some(o => o.value === v)) sel.value = v; } catch (e) {}
-  sel.onchange = () => { try { localStorage.setItem('mudae-perkOrd', sel.value); } catch (e) {} millDraw(); };
+  sel.onchange = () => { try { localStorage.setItem('mudae-perkOrd', sel.value); if (typeof window !== 'undefined' && window.syncStateNow) window.syncStateNow(true); } catch (e) {} millDraw(); };
 }
 millDraw();
 // el $tu enganxat a «Què toca ara» també posa al dia la kakera i les esferes d'aquí

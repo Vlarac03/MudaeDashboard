@@ -17,14 +17,17 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
 from pathlib import Path
 
-APP_VERSION = "2.0.5"
+APP_VERSION = "2.0.6"
 EXE_NAME = "MudaeDashboard.exe"
+SETUP_NAME = "MudaeDashboard-Setup.exe"
 FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) if FROZEN else Path(__file__).resolve().parent
 DIR = Path(sys.executable).resolve().parent if FROZEN else APP_DIR
+IS_INSTALLED = FROZEN and (DIR / "_internal").is_dir()
 
 
 def default_appdata_dades():
@@ -36,7 +39,10 @@ def _web(nom):
     return (APP_DIR / "web" / nom).read_text(encoding="utf-8")
 
 
-if FROZEN:
+if IS_INSTALLED:
+    DADES = default_appdata_dades()
+    DASH = DADES.parent / "dashboard.html"
+elif FROZEN:
     _local_dades = DIR / "dades"
     DADES = _local_dades if _local_dades.is_dir() else default_appdata_dades()
     DASH = (DIR / "dashboard.html") if _local_dades.is_dir() else (DADES.parent / "dashboard.html")
@@ -120,6 +126,10 @@ def reload_config():
     PREFERITS = CONFIG.get("preferits", [])
 
 
+STATE_REV_KEY = "_rev"
+_STATE_LOCK = threading.Lock()
+
+
 def read_state():
     """Llegeix l'estat desat del tauler (dades/estat.json): només claus «mudae-*» amb valor de text."""
     try:
@@ -131,12 +141,49 @@ def read_state():
     return {k: v for k, v in data.items() if isinstance(k, str) and k.startswith("mudae-") and isinstance(v, str)}
 
 
+def read_state_rev():
+    """Retorna la revisió actual de dades/estat.json (0 si encara no en té)."""
+    try:
+        data = json.loads((DADES / "estat.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    if not isinstance(data, dict):
+        return 0
+    try:
+        return max(0, int(data.get(STATE_REV_KEY) or 0))
+    except (ValueError, TypeError):
+        return 0
+
+
 def save_state(data):
-    """Desa l'estat del tauler a dades/estat.json de forma atòmica."""
+    """Desa l'estat del tauler a dades/estat.json de forma atòmica i incrementa la revisió."""
     if not isinstance(data, dict):
         raise ValueError(t("No ho entenc"))
-    clean = {k: v for k, v in data.items() if isinstance(k, str) and k.startswith("mudae-") and isinstance(v, str)}
-    save_json(DADES / "estat.json", clean)
+    with _STATE_LOCK:
+        new_rev = read_state_rev() + 1
+        clean = {k: v for k, v in data.items() if isinstance(k, str) and k.startswith("mudae-") and isinstance(v, str)}
+        clean[STATE_REV_KEY] = new_rev
+        save_json(DADES / "estat.json", clean)
+        return new_rev
+
+
+def save_state_checked(data, base_rev=None):
+    """Desa l'estat només si base_rev no és anterior a la revisió actual al disc."""
+    if not isinstance(data, dict):
+        raise ValueError(t("No ho entenc"))
+    with _STATE_LOCK:
+        cur_rev = read_state_rev()
+        if base_rev is not None:
+            try:
+                if int(base_rev) < cur_rev:
+                    return (False, cur_rev)
+            except (ValueError, TypeError):
+                pass
+        new_rev = cur_rev + 1
+        clean = {k: v for k, v in data.items() if isinstance(k, str) and k.startswith("mudae-") and isinstance(v, str)}
+        clean[STATE_REV_KEY] = new_rev
+        save_json(DADES / "estat.json", clean)
+        return (True, new_rev)
 
 GRUPS = {
     "reclam": "POTS RECLAMAR",
@@ -1185,10 +1232,11 @@ def write_dashboard(d, hist):
    <label style="white-space:nowrap">{T_("Preu base ($towervalue):")} <input type="text" id="towerValue" inputmode="numeric" style="width:90px" aria-label="$towervalue"></label></p>
  </section>
 </div>
-<section class="panel" id="perkBox"><div class="panel-head"><h2>{T_("Esferes")}</h2><span class="muted" id="perkWho" style="font-size:13px"></span></div>
+<section class="panel" id="perkBox"><div class="panel-head"><h2>{T_("Esferes")}</h2><span class="tag good" id="perk10Tag" hidden></span><span class="muted" id="perkWho" style="font-size:13px"></span></div>
  <h3 class="og-h">{T_("Les següents que et recomano")}</h3>
  <p class="muted" style="margin:0 0 8px;font-size:13px">{T_("La 10, a qualsevol personatge que guardis (fins a 100). Les 1-9, només als que et surten més: només actuen quan surt el personatge.")}</p>
- <label class="give-row" style="margin:0 0 8px">{T_("La millora 10, per on començo:")} <select id="perkOrd"><option value="">{T_("Els que tenen més claus")}</option></select></label>
+ <label class="give-row" style="margin:0 0 8px">{T_("Què vols fer amb les esferes:")} <select id="perkMode"><option value="auto">{T_("Recomanat (la 10 fins a 100 → claus → botiga)")}</option><option value="p10">{T_("Seguir posant la millora 10 (més de 100)")}</option><option value="keys">{T_("Millores 1-9 als que tenen més claus")}</option><option value="shop">{T_("Botiga d'esferes ($os)")}</option></select></label>
+ <label class="give-row" id="perkOrdWrap" style="margin:0 0 8px">{T_("La millora 10, per on començo:")} <select id="perkOrd"><option value="">{T_("Els que tenen més claus")}</option></select></label>
  <ul class="steps" id="perkNext"></ul>
  <div class="g2">
   <div><h3 class="og-h">{T_("Els que et surten més (claus, $mmy=s)")}</h3><p id="perkKeys" style="margin:0;font-size:14px;line-height:1.9"></p></div>
@@ -1238,7 +1286,7 @@ def write_dashboard(d, hist):
 </div>
 <footer class="foot glass">Developed by <a href="https://github.com/Vlarac03" target="_blank" rel="noopener">Vlarac</a> · {T_("Tauler de Mudae")} v{e(APP_VERSION)} · {T_("Projecte de fans, no afiliat amb Mudae")}</footer>
 </div></main><div id="tip"></div><div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<script>{JS_HEAD.replace("__I18N__", js(STRINGS.get(LANG, {}))).replace("__STATE__", js(read_state()))}
+<script>{JS_HEAD.replace("__I18N__", js(STRINGS.get(LANG, {}))).replace("__STATE__", js(read_state())).replace("__REV__", str(read_state_rev()))}
 // Botons «Ja són meus» i «Alliberar» (algú se n'ha divorciat) dels intercanvis: només funcionen amb el servidor local engegat
 const recvBtn = document.getElementById('recvBtn'), freeBtn = document.getElementById('freeBtn'), recvMsg = document.getElementById('recvMsg');
 const picked = () => [...document.querySelectorAll('.recv:checked')].map(i => i.value);
@@ -2093,25 +2141,29 @@ def neteja_exe():
                 pass
 
 
-def latest_exe_asset():
-    """Retorna (tag, url, sha256) de l'executable a la darrera release de GitHub."""
+def latest_exe_asset(prefer_setup=None):
+    """Retorna (tag, url, sha256, nom_asset) de l'instal·lador o executable a la darrera release de GitHub."""
     import urllib.request
     req = urllib.request.Request(RELEASE, headers={"User-Agent": "MudaeDashboard"})
     with urllib.request.urlopen(req, timeout=15) as r:
         dades = json.load(r)
     tag = (dades.get("tag_name") or "").lstrip("v")
-    for a in dades.get("assets", []):
-        if a.get("name") == EXE_NAME:
-            return tag, a["browser_download_url"], (a.get("digest") or "").removeprefix("sha256:")
-    raise ValueError(t("No hi ha {exe} a la versió {v} de GitHub.", exe=EXE_NAME, v=tag or "?"))
+    assets = {a.get("name"): a for a in dades.get("assets", []) if a.get("name")}
+    want_setup = IS_INSTALLED if prefer_setup is None else bool(prefer_setup)
+    order = (SETUP_NAME, EXE_NAME) if want_setup else (EXE_NAME, SETUP_NAME)
+    for name in order:
+        a = assets.get(name)
+        if a:
+            return tag, a["browser_download_url"], (a.get("digest") or "").removeprefix("sha256:"), name
+    raise ValueError(t("No hi ha {exe} a la versió {v} de GitHub.", exe=order[0], v=tag or "?"))
 
 
-def release_exe_info():
-    """(tag, url, sha256) de la darrera release si és més nova que APP_VERSION; None si ja la tens."""
-    tag, url, sha256 = latest_exe_asset()
+def release_exe_info(prefer_setup=None):
+    """(tag, url, sha256, nom_asset) de la darrera release si és més nova que APP_VERSION; None si ja la tens."""
+    tag, url, sha256, name = latest_exe_asset(prefer_setup=prefer_setup)
     if _ver_tuple(tag) <= _ver_tuple(APP_VERSION):
         return None
-    return tag, url, sha256
+    return tag, url, sha256, name
 
 
 def baixa_exe(url, dest, sha256=""):
@@ -2175,18 +2227,23 @@ def desktop_dir():
 
 
 def actualitza_exe():
-    """Baixa l'última versió de MudaeDashboard.exe i la col·loca al lloc de l'actual. True si s'ha canviat."""
+    """Baixa l'última versió (instal·lador o executable). Retorna ('setup'|'exe', ruta) o None si ja està al dia."""
     if not FROZEN:
         raise ValueError(t("Només funciona amb l'aplicació (.exe)."))
     info = release_exe_info()
     if not info:
-        return False
-    _, url, sha256 = info
+        return None
+    _, url, sha256, name = info
+    if name == SETUP_NAME:
+        import tempfile
+        dest = Path(tempfile.gettempdir()) / SETUP_NAME
+        baixa_exe(url, dest, sha256)
+        return "setup", str(dest)
     actual = Path(sys.executable)
     nou = actual.with_name(actual.name + ".new")
     baixa_exe(url, nou, sha256)
     canvia_exe(nou, actual)
-    return True
+    return "exe", str(actual)
 
 
 def migrate_to_exe(target_dades=None, target_exe=None):
@@ -2205,7 +2262,7 @@ def migrate_to_exe(target_dades=None, target_exe=None):
         shutil.copy2(local_exe, nou)
         canvia_exe(nou, dst_exe)
     else:
-        _, url, sha256 = latest_exe_asset()
+        _, url, sha256, _ = latest_exe_asset(prefer_setup=False)
         nou = dst_exe.with_name(dst_exe.name + ".new")
         baixa_exe(url, nou, sha256)
         canvia_exe(nou, dst_exe)
@@ -2428,7 +2485,7 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
             if path == "/ping":  # el tauler obert (cada 20 s), o un servidor nou, pregunta si n'hi ha un
                 return self.reply({"ok": True, "v": VERSION, "d": str(DASH.stat().st_mtime_ns) if DASH.exists() else ""}, cors=True)
             if path == "/estat":
-                return self.reply({"ok": True, "data": read_state()})
+                return self.reply({"ok": True, "data": read_state(), "rev": read_state_rev()})
             if path == "/copia":
                 with busy:
                     body = make_backup_zip()
@@ -2448,9 +2505,15 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
                         run()
                     html_text = DASH.read_text(encoding="utf-8")
                 state_js = json.dumps(read_state(), ensure_ascii=False).replace("</", r"<\/")
+                state_rev = read_state_rev()
                 html_text = re.sub(
                     r"/\*STATE_START\*/.*?/\*STATE_END\*/",
                     lambda _: f"/*STATE_START*/{state_js}/*STATE_END*/",
+                    html_text, count=1, flags=re.S,
+                )
+                html_text = re.sub(
+                    r"/\*REV_START\*/.*?/\*REV_END\*/",
+                    lambda _: f"/*REV_START*/{state_rev}/*REV_END*/",
                     html_text, count=1, flags=re.S,
                 )
                 return self._send_html(html_text.encode("utf-8"))
@@ -2482,9 +2545,12 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
             if self.path == "/estat":
                 try:
                     data = json.loads(raw or "{}")
+                    base_rev = data.get("base_rev")
                     with busy:
-                        save_state(data.get("data"))
-                    return self.reply({"ok": True})
+                        ok, rev = save_state_checked(data.get("data"), base_rev)
+                    if ok:
+                        return self.reply({"ok": True, "rev": rev})
+                    return self.reply({"ok": False, "stale": True, "rev": rev})
                 except (ValueError, OSError) as ex:
                     return self.reply({"ok": False, "error": str(ex)})
             if self.path == "/restaura":
@@ -2531,12 +2597,23 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
             if FROZEN and action == "actualitza":
                 try:
                     with busy:
-                        changed = actualitza_exe()
-                    self.reply({"ok": True, "warn": "", "restart_exe": changed})
-                    if changed:
+                        upd = actualitza_exe()
+                    self.reply({"ok": True, "warn": "", "restart_exe": bool(upd)})
+                    if upd:
+                        kind, target = upd
                         def _restart():
+                            import subprocess
                             time.sleep(0.4)
-                            reobre_exe(Path(sys.executable))
+                            if kind == "setup":
+                                entorn = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS2"))}
+                                entorn["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+                                entorn["MUDAE_SETUP"] = target
+                                entorn["MUDAE_EXE"] = str(sys.executable)
+                                ps = "$p = Start-Process -FilePath $env:MUDAE_SETUP -ArgumentList '/VERYSILENT','/NORESTART','/CLOSEAPPLICATIONS' -Wait -PassThru; if ($p.ExitCode -eq 0) { Start-Process -FilePath $env:MUDAE_EXE }"
+                                subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+                                                 env=entorn, close_fds=True, creationflags=0x00000008 | 0x08000000)
+                            else:
+                                reobre_exe(Path(target))
                             httpd.shutdown()
                             if on_quit:
                                 on_quit()

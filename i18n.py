@@ -432,6 +432,12 @@ ES = {
     "Per començar, enganxa: {list}": "Para empezar, pega: {list}",
     "Para de gastar en personatges que no et surten sovint: ara, la botiga d'esferes ($os).": "Para de gastar en personajes que no te salen a menudo: ahora, la tienda de esferas ($os).",
     "Ja tens la millora 10 a {n} personatges: tots els de les teves col·leccions, o 100. A partir d'aquí, les millores 9, 5, 4, 3 i 2 als que et surten sovint i, després, la botiga ($os).": "Ya tienes la mejora 10 en {n} personajes: todos los de tus colecciones, o 100. A partir de aquí, las mejoras 9, 5, 4, 3 y 2 en los que te salen a menudo y, después, la tienda ($os).",
+    "Què vols fer amb les esferes:": "Qué quieres hacer con las esferas:",
+    "Recomanat (la 10 fins a 100 → claus → botiga)": "Recomendado (la 10 hasta 100 → llaves → tienda)",
+    "Seguir posant la millora 10 (més de 100)": "Seguir poniendo la mejora 10 (más de 100)",
+    "Millores 1-9 als que tenen més claus": "Mejoras 1-9 en los que tienen más llaves",
+    "Botiga d'esferes ($os)": "Tienda de esferas ($os)",
+    "Ja en tens {n} amb la millora 10: a partir de 100 dona +{g} esferes al dia cadascun (de 101 a 200: +8; 201 a 300: +4; després: +2).": "Ya tienes {n} con la mejora 10: a partir de 100 da +{g} esferas al día cada uno (de 101 a 200: +8; 201 a 300: +4; después: +2).",
     "Primer, la millora 10 a tots els teus personatges que no regalaràs (en tens {n} de {t}): +20 esferes cada dia cadascun, encara que no et surtin. Les altres només funcionen quan et surt el personatge: posa-les als que tinguin 10 claus o més.": "Primero, la mejora 10 en todos tus personajes que no vayas a regalar (tienes {n} de {t}): +20 esferas cada día cada uno, aunque no te salgan. Las demás solo funcionan cuando te sale el personaje: ponlas en los que tengan 10 llaves o más.",
     "Ara sí: la botiga. Et recomano només les que reforcen millores que ja tens als teus personatges.": "Ahora sí: la tienda. Te recomiendo solo las que refuerzan mejoras que ya tienes en tus personajes.",
     "Encara no: abans, la millora 10 als teus personatges (en tens {n} de {t}). Cada 1.000 esferes et donen +20 cada dia, i gairebé tota la botiga només reforça les millores 1-9, que funcionen quan et surt el personatge.": "Aún no: antes, la mejora 10 en tus personajes (tienes {n} de {t}). Cada 1.000 esferas te dan +20 cada día, y casi toda la tienda solo refuerza las mejoras 1-9, que funcionan cuando te sale el personaje.",
@@ -787,6 +793,12 @@ ES = {
     "Sobrants més valuosos": "Sobrantes más valiosos",
     "esferes": "esferas",
     "{n} sobrants · {ka} ka": "{n} sobrantes · {ka} ka",
+    "Millora 10: {n} (+{e} esferes/dia)": "Mejora 10: {n} (+{e} esferas/día)",
+    "S'han desat canvis des d'una altra finestra. Recarrega per no perdre dades.": "Se han guardado cambios desde otra ventana. Recarga para no perder datos.",
+    "No s'ha pogut desar l'estat al PC.": "No se ha podido guardar el estado en el PC.",
+    "Posar {cmd} a Avui": "Poner {cmd} en Hoy",
+    "Actiu a Avui": "Activo en Hoy",
+    "Tornar a $m": "Volver a $m",
 }
 
 EN = {
@@ -1217,6 +1229,12 @@ EN = {
     "Per començar, enganxa: {list}": "To get started, paste: {list}",
     "Para de gastar en personatges que no et surten sovint: ara, la botiga d'esferes ($os).": "Stop spending on characters you don't roll often: now, the sphere shop ($os).",
     "Ja tens la millora 10 a {n} personatges: tots els de les teves col·leccions, o 100. A partir d'aquí, les millores 9, 5, 4, 3 i 2 als que et surten sovint i, després, la botiga ($os).": "You already have perk 10 on {n} characters: all the ones in your collections, or 100. From here on, perks 9, 5, 4, 3 and 2 on the ones you roll often and, after that, the shop ($os).",
+    "Què vols fer amb les esferes:": "What to do with spheres:",
+    "Recomanat (la 10 fins a 100 → claus → botiga)": "Recommended (perk 10 up to 100 → keys → shop)",
+    "Seguir posant la millora 10 (més de 100)": "Keep adding perk 10 (past 100)",
+    "Millores 1-9 als que tenen més claus": "Perks 1-9 on highest-key characters",
+    "Botiga d'esferes ($os)": "Sphere shop ($os)",
+    "Ja en tens {n} amb la millora 10: a partir de 100 dona +{g} esferes al dia cadascun (de 101 a 200: +8; 201 a 300: +4; després: +2).": "You already have {n} with perk 10: past 100 it gives +{g} spheres/day each (101–200: +8; 201–300: +4; then: +2).",
     "Primer, la millora 10 a tots els teus personatges que no regalaràs (en tens {n} de {t}): +20 esferes cada dia cadascun, encara que no et surtin. Les altres només funcionen quan et surt el personatge: posa-les als que tinguin 10 claus o més.": "First, perk 10 on all your characters you won't give away (you have {n} of {t}): +20 spheres a day each, even if you don't roll them. The other perks only work when you roll that character: put them on the ones with 10 keys or more.",
     "Ara sí: la botiga. Et recomano només les que reforcen millores que ja tens als teus personatges.": "Now it's time for the shop. I only suggest the ones that boost perks your characters already have.",
     "Encara no: abans, la millora 10 als teus personatges (en tens {n} de {t}). Cada 1.000 esferes et donen +20 cada dia, i gairebé tota la botiga només reforça les millores 1-9, que funcionen quan et surt el personatge.": "Not yet: perk 10 on your characters comes first (you have {n} of {t}). Every 1,000 spheres give you +20 a day, and almost all of the shop only boosts perks 1-9, which work when you roll that character.",
@@ -1572,6 +1590,12 @@ EN = {
     "Sobrants més valuosos": "Most valuable extras",
     "esferes": "spheres",
     "{n} sobrants · {ka} ka": "{n} extras · {ka} ka",
+    "Millora 10: {n} (+{e} esferes/dia)": "Perk 10: {n} (+{e} spheres/day)",
+    "S'han desat canvis des d'una altra finestra. Recarrega per no perdre dades.": "Changes were saved from another window. Reload to avoid losing data.",
+    "No s'ha pogut desar l'estat al PC.": "Could not save state to disk.",
+    "Posar {cmd} a Avui": "Use {cmd} in Today",
+    "Actiu a Avui": "Active in Today",
+    "Tornar a $m": "Reset to $m",
 }
 
 STRINGS = {"es": ES, "en": EN}

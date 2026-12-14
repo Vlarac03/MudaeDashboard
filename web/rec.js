@@ -29,12 +29,13 @@ function recommend(goal, t) {
 function mmyKeys() { try { return JSON.parse(localStorage.getItem('mudae-millores') || '{}').keys || null; } catch (e) { return null; } }
 function recTop(scope, n) {
   const keys = mmyKeys(); if (!keys) return { nokeys: true };
+  const nn = s => (typeof window !== 'undefined' && window.normName ? window.normName(s) : String(s || '').trim().toLowerCase());
   const code = {}, names = scope === '*' ? Object.keys(GENCHAR) : GENCHAR[scope] ? [scope] : [];
-  for (const s of names) for (const [nm, c] of Object.entries(GENCHAR[s])) if (!(nm in code)) code[nm] = c;
+  for (const s of names) for (const [nm, c] of Object.entries(GENCHAR[s])) { const k = nn(nm); if (!(k in code)) code[k] = c; }
   if (!Object.keys(code).length) return { none: true };
-  const top = keys.toSorted((a, b) => b[1] - a[1]).filter(([nm]) => scope === '*' || nm in code).slice(0, n);
+  const top = keys.toSorted((a, b) => b[1] - a[1]).filter(([nm]) => scope === '*' || nn(nm) in code).slice(0, n);
   const cnt = { h: 0, w: 0, x: 0, u: 0 };
-  for (const [nm] of top) cnt[code[nm] || 'u']++;
+  for (const [nm] of top) cnt[code[nn(nm)] || 'u']++;
   if (!top.length) return { nomine: true };
   if (!cnt.h && !cnt.w && !cnt.x) return { none: true };
   const c = REC_CLOSE.complete, a = cnt.h, b = cnt.w;
@@ -80,10 +81,15 @@ function recLine(serie) {
     if (r.done) html = '<span class="tag good">' + esc(T('Completat')) + '</span> ' + esc(T('No et falta cap personatge lliure.'));
     else if (r.nomine) html = '<span class="tag">' + esc(T('Sense claus')) + '</span> ' + esc(T('Encara no tens cap personatge en aquestes sèries.'));
     else {
+      const activeCmd = typeof window !== 'undefined' && window.currentRollCmd ? window.currentRollCmd() : '$m';
+      const rollAction = r.cmd !== activeCmd
+        ? ' <button type="button" class="tab" data-use-roll="' + r.cmd + '">' + esc(T('Posar {cmd} a Avui', { cmd: r.cmd })) + '</button>'
+        : ' <span class="tag good">' + esc(T('Actiu a Avui')) + '</span>'
+          + (activeCmd !== '$m' ? ' <button type="button" class="tab" data-use-roll="$m">' + esc(T('Tornar a $m')) + '</button>' : '');
       const detail = top ? T('De les {n} amb més claus: {h} homes, {w} dones i {x} de tots dos', { n: r.n, h: r.a, w: r.b, x: r.x }) + (r.u ? ' · ' + T('{n} sense gènere', { n: r.u }) : '')
         : goal === 'complete' ? T('Et falten {h} homes, {w} dones i {x} de tots dos', { h: r.a, w: r.b, x: r.x })
         : T('Tens el {h} % dels homes i el {w} % de les dones', { h: r.a, w: r.b });
-      html = '<div class="give-row" style="margin:0"><button class="cmd" data-copy="' + r.cmd + '">' + r.cmd + '</button> <b>' + esc(ROLL_NAME()[r.cmd]) + '</b> <span class="muted">' + esc(detail) + '</span></div>';
+      html = '<div class="give-row" style="margin:0"><button class="cmd" data-copy="' + r.cmd + '">' + r.cmd + '</button> <b>' + esc(ROLL_NAME()[r.cmd]) + '</b> <span class="muted">' + esc(detail) + '</span>' + rollAction + '</div>';
     }
     html += '<p class="muted" style="margin:8px 0 0;font-size:13px">' + esc(goal === 'complete'
       ? T('Tira el gènere amb més personatges lliures. Si hi ha poca diferència, el mixt ($m) cobreix tots dos.')
@@ -95,6 +101,13 @@ function recLine(serie) {
     out.innerHTML = html;
   }
   goalSel.addEventListener('change', draw); scopeSel.addEventListener('change', draw); topIn.addEventListener('input', draw);
+  out.addEventListener('click', ev => {
+    const b = ev.target.closest && ev.target.closest('[data-use-roll]'); if (!b) return;
+    const cmd = b.dataset.useRoll;
+    try { localStorage.setItem('mudae-rollCmd', cmd); if (window.syncStateNow) window.syncStateNow(true); } catch (e) {}
+    if (window.applyRollCmd) window.applyRollCmd(cmd);
+    draw();
+  });
   document.addEventListener('mudae-mill', draw);  // enganxes el $mmy= a la casella d'Avui: es posa al dia sol
   draw();
 })();

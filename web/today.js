@@ -214,7 +214,7 @@ function notify(back) {
   const rolls = back.some(i => i.dataset.tu === 'rolls');
   const names = back.filter(i => i.dataset.tu !== 'rolls' && !(rolls && i.dataset.tu === 'claim'))  // el reclam ja surt al text de les tirades
     .map(i => { const t = i.closest('.task'); return (t.querySelector('.cmd') || t.querySelector('b')).textContent.replace(/^\d+\.\s*/, ''); }).join(', ');  // l'ordre ($daily); si no en té, el nom (Reclamar)
-  const title = rolls ? T('Ja pots fer $m') : T('Ja pots: {list}', { list: names });
+  const title = rolls ? T('Ja pots fer $m').replace('$m', currentRollCmd()) : T('Ja pots: {list}', { list: names });
   const body = rolls ? notiBody() + (names ? '\n' + T('També: {list}', { list: names }) : '') : '';
   if (document.hidden) document.title = '🔔 ' + title;
   // renotify: amb la mateixa etiqueta, si no, la segona surt sense avisar; requireInteraction: es queda fins que la tanques
@@ -251,7 +251,19 @@ function resetDraw() {
   if (info) info.textContent = nc == null ? '' : !RS.iv ? T('Pròxim reclam a les {h}', { h: hm(new Date(nc)) })
     : T('Reclams a les {list}', { list: Array.from({ length: Math.min(24, Math.floor(1440 / RS.iv)) }, (_, k) => new Date(nc + k * RS.iv * MIN)).sort((a, b) => a.getHours() * 60 + a.getMinutes() - b.getHours() * 60 - b.getMinutes()).map(hm).join(', ') });
 }
-powerDraw(); resetDraw(); tick(); setInterval(tick, 30000);
+const ROLL_CMDS = ['$m', '$h', '$w'];
+function currentRollCmd() {
+  try { const v = localStorage.getItem('mudae-rollCmd'); return ROLL_CMDS.includes(v) ? v : '$m'; } catch (e) { return '$m'; }
+}
+function applyRollCmd(cmd) {
+  const c = ROLL_CMDS.includes(cmd) ? cmd : currentRollCmd();
+  const btn = document.querySelector('input[data-tu="rolls"]')?.closest('.task')?.querySelector('.cmd');
+  if (btn) { btn.textContent = c; btn.dataset.copy = c; }
+  if (typeof stateDraw === 'function') stateDraw(new Date());
+}
+window.currentRollCmd = currentRollCmd;
+window.applyRollCmd = applyRollCmd;
+applyRollCmd(); powerDraw(); resetDraw(); tick(); setInterval(tick, 30000);
 
 // mentre la pestanya és oberta, diu al servidor que continua aquí; si es tanca, el servidor plega sol.
 // El servidor també diu quan es va refer el tauler: si ha canviat (has desat des d'una altra pestanya), aquesta és vella i ho avisa.

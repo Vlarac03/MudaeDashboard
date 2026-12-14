@@ -47,13 +47,17 @@ jobs:
           python-version: '3.13'
       - name: Install build dependencies
         run: python -m pip install pywebview pyinstaller
-      - name: Build Windows executable
+      - name: Build Windows installer
         shell: pwsh
-        run: ./build.ps1
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y
+          }
+          ./build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: release-exe
-          path: MudaeDashboard.exe
+          name: release-setup
+          path: dist/MudaeDashboard-Setup.exe
 
   release:
     needs: [test-and-zip, build-exe]
@@ -66,4 +70,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" artifacts/Mudae-dashboard.zip artifacts/MudaeDashboard.exe --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" artifacts/Mudae-dashboard.zip artifacts/MudaeDashboard-Setup.exe --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

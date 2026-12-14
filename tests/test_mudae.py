@@ -631,12 +631,29 @@ class EstatApp(Base):
                 payload = json.dumps({"data": {"mudae-friends": '{"Amic":["Harry Potter"]}', "ignorat": "no"}}).encode()
                 req = urllib.request.Request(base + "/estat", data=payload, headers={"Content-Type": "application/json"})
                 with local_open(req, timeout=5) as r:
-                    self.assertTrue(json.loads(r.read())["ok"])
+                    res = json.loads(r.read())
+                    self.assertTrue(res["ok"])
+                    rev = res["rev"]
+                    self.assertGreaterEqual(rev, 1)
                 with local_open(base + "/estat", timeout=5) as r:
-                    self.assertEqual(json.loads(r.read())["data"], {"mudae-friends": '{"Amic":["Harry Potter"]}'})
+                    got_stat = json.loads(r.read())
+                    self.assertEqual(got_stat["data"], {"mudae-friends": '{"Amic":["Harry Potter"]}'})
+                    self.assertEqual(got_stat["rev"], rev)
                 with local_open(base + "/dashboard.html", timeout=5) as r:
                     html_out = r.read().decode("utf-8")
                 self.assertIn('/*STATE_START*/{"mudae-friends": "{\\"Amic\\":[\\"Harry Potter\\"]}"}/*STATE_END*/', html_out)
+                self.assertIn(f'/*REV_START*/{rev}/*REV_END*/', html_out)
+                # un enviament amb revisió vella no pot trepitjar l'estat nou
+                stale_payload = json.dumps({"data": {"mudae-friends": "vell"}, "base_rev": rev - 1}).encode()
+                stale_req = urllib.request.Request(base + "/estat", data=stale_payload, headers={"Content-Type": "application/json"})
+                with local_open(stale_req, timeout=5) as r:
+                    stale_res = json.loads(r.read())
+                    self.assertFalse(stale_res["ok"])
+                    self.assertTrue(stale_res["stale"])
+                    self.assertEqual(stale_res["rev"], rev)
+                self.assertEqual(mudae.read_state(), {"mudae-friends": '{"Amic":["Harry Potter"]}'})
+                self.assertEqual(mudae.save_state_checked({"mudae-a": "1"}, rev - 1), (False, rev))
+                self.assertEqual(mudae.save_state_checked({"mudae-a": "2"}, rev), (True, rev + 1))
             finally:
                 local_open(urllib.request.Request(base + "/quit", data=b"{}", headers={"Content-Type": "application/json"}), timeout=5)
                 srv.join(timeout=3)
@@ -703,6 +720,35 @@ class EstatApp(Base):
 
         with self.assertRaises(ValueError):
             mudae.baixa_exe("https://evil.example/MudaeDashboard.exe", dest, digest)
+
+    def test_latest_exe_asset_prefereix_setup_o_exe(self):
+        import io
+        from unittest.mock import patch
+
+        payload = json.dumps({
+            "tag_name": "v2.1.0",
+            "assets": [
+                {"name": "MudaeDashboard.exe", "browser_download_url": "https://example/exe", "digest": "sha256:aaa"},
+                {"name": "MudaeDashboard-Setup.exe", "browser_download_url": "https://example/setup", "digest": "sha256:bbb"},
+            ],
+        }).encode("utf-8")
+
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+
+        with patch("urllib.request.urlopen", side_effect=lambda *a, **kw: Resp(payload)):
+            self.assertEqual(mudae.latest_exe_asset(prefer_setup=True), ("2.1.0", "https://example/setup", "bbb", "MudaeDashboard-Setup.exe"))
+            self.assertEqual(mudae.latest_exe_asset(prefer_setup=False), ("2.1.0", "https://example/exe", "aaa", "MudaeDashboard.exe"))
+
+        only_exe = json.dumps({
+            "tag_name": "v2.0.5",
+            "assets": [{"name": "MudaeDashboard.exe", "browser_download_url": "https://example/exe", "digest": "sha256:aaa"}],
+        }).encode("utf-8")
+        with patch("urllib.request.urlopen", return_value=Resp(only_exe)):
+            self.assertEqual(mudae.latest_exe_asset(prefer_setup=True), ("2.0.5", "https://example/exe", "aaa", "MudaeDashboard.exe"))
 
     def test_make_i_restore_backup_zip(self):
         import io

@@ -24,6 +24,8 @@ const words = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().spli
 function byWords(term, name) { const a = words(term), b = words(name); return a.length > 0 && b.some((_, i) => a.every((w, j) => b[i + j] === w)); }
 const off = new Set();  // sèries desmarcades; les teves col·leccions comencen desmarcades
 const isOff = s => COLLS.has(s) ? !off.has('+' + s) : off.has(s);
+const _nName = s => (typeof window !== 'undefined' && window.normName ? window.normName(s) : String(s || '').trim().toLowerCase());
+const _normMap = obj => Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [_nName(k), v]));
 const millData = () => { try { return JSON.parse(localStorage.getItem('mudae-millores') || '{}'); } catch (e) { return {}; } };
 let lastChosen = [], lastWho = '';
 function render() {
@@ -44,21 +46,21 @@ function render() {
     if (!ss.length && !names.length) missing.push(t);
   }
   if (byName.length) groups.set(BYNAME, byName);
-  const chosen = [], md = millData(), kv = md.ka || {}, keySet = new Set((md.keys || []).map(([n]) => n)), opSet = md.opps || {};
+  const chosen = [], md = millData(), kv = _normMap(md.ka), keySet = new Set((md.keys || []).map(([n]) => _nName(n))), opSet = _normMap(md.opps);
   let html = '';
   for (const [s, list] of groups) {
-    const o = isOff(s), sorted = list.toSorted((a, b) => (kv[b.n] || 0) - (kv[a.n] || 0) || a.n.localeCompare(b.n));
+    const o = isOff(s), sorted = list.toSorted((a, b) => (kv[_nName(b.n)] || 0) - (kv[_nName(a.n)] || 0) || a.n.localeCompare(b.n));
     if (!o) sorted.forEach(c => chosen.includes(c.n) || chosen.push(c.n));
     html += `<div class="mg${o ? ' off' : ''}"><div class="mg-head"><label><input type="checkbox" data-grp="${esc(s)}" ${o ? '' : 'checked'}>${esc(label(s))} <span class="muted">· ${sorted.length}</span></label>`
       + (COLLS.has(s) ? '<span class="tag accent">' + esc(T('la col·lecciones tu')) + '</span>' : '')
-      + `</div><div class="chips">${sorted.map(c => `<span class="ch mine">${esc(c.n)}${kv[c.n] ? `<small>${kv[c.n].toLocaleString(document.documentElement.lang)} ka</small>` : ''}</span>`).join('')}</div></div>`;
+      + `</div><div class="chips">${sorted.map(c => `<span class="ch mine">${esc(c.n)}${kv[_nName(c.n)] ? `<small>${kv[_nName(c.n)].toLocaleString(document.documentElement.lang)} ka</small>` : ''}</span>`).join('')}</div></div>`;
   }
   if (!groups.size) html += '<p class="muted" style="margin:0">' + esc(T("Cap dels teus personatges és d'aquestes sèries.")) + '</p>';
   if (missing.length) html += '<p class="muted" style="margin:0;font-size:14px">' + esc(T('Sense cap personatge teu: {list}', { list: missing.join(' · ') })) + '</p>';
   if (chosen.length) {
     let who = '@' + T('persona'); try { who = localStorage.getItem('mudae-give-to') || who; } catch (e) {}
-    const cmd = `$give ${who} ${chosen.join(' $ ')}`, sumKa = chosen.reduce((s, n) => s + (kv[n] || 0), 0);
-    const risky = chosen.filter(n => (kv[n] || 0) >= 500 || keySet.has(n) || (opSet[n] && opSet[n].some(v => v > 0)));
+    const cmd = `$give ${who} ${chosen.join(' $ ')}`, sumKa = chosen.reduce((s, n) => s + (kv[_nName(n)] || 0), 0);
+    const risky = chosen.filter(n => { const k = _nName(n); return (kv[k] || 0) >= 500 || keySet.has(k) || (opSet[k] && opSet[k].some(v => v > 0)); });
     lastChosen = chosen; lastWho = who;
     html += `<div class="give"><div class="give-row"><b>${esc(T('Ordre per regalar-los ({n})', { n: chosen.length }))}</b>${sumKa ? ` · <span class="muted">${sumKa.toLocaleString(document.documentElement.lang)} ka</span>` : ''} · ${esc(T('per a'))} <input type="text" id="giveTo" spellcheck="false" autocomplete="off" value="${esc(who)}" aria-label="${esc(T('Per a qui'))}">`
       + `<button class="copybtn" data-copy="${esc(cmd)}">${esc(T('Copiar ordre'))}</button></div>`
@@ -146,23 +148,23 @@ fDel.addEventListener('click', () => {
 function drawTopSob() {
   const head = document.getElementById('topSobHead'), body = document.getElementById('topSobBody');
   if (!head || !body) return;
-  const md = millData(), kv = md.ka || null, keys = Object.fromEntries(md.keys || []), opps = md.opps || {};
+  const md = millData(), kv = md.ka ? _normMap(md.ka) : null, keys = Object.fromEntries((md.keys || []).map(([n, v]) => [_nName(n), v])), opps = _normMap(md.opps);
   const sobs = MINE.filter(c => !COLLS.has(c.s));
   if (!kv) {
     head.textContent = '$mmk=s';
     body.innerHTML = '<p class="muted" style="margin:0">' + esc(T('Enganxa el $mmk=s a la barra de dalt per veure el valor dels teus sobrants.')) + '</p>';
     return;
   }
-  const ranked = sobs.toSorted((a, b) => (kv[b.n] || 0) - (kv[a.n] || 0) || a.n.localeCompare(b.n));
-  const sumKa = ranked.reduce((s, c) => s + (kv[c.n] || 0), 0);
+  const ranked = sobs.toSorted((a, b) => (kv[_nName(b.n)] || 0) - (kv[_nName(a.n)] || 0) || a.n.localeCompare(b.n));
+  const sumKa = ranked.reduce((s, c) => s + (kv[_nName(c.n)] || 0), 0);
   head.textContent = T('{n} sobrants · {ka} ka', { n: ranked.length, ka: sumKa.toLocaleString(document.documentElement.lang) });
   body.innerHTML = '<table>' + ranked.slice(0, 25).map(c => {
-    const notes = [];
-    if (keys[c.n]) notes.push(keys[c.n] === 1 ? T('1 clau') : T('{n} claus', { n: keys[c.n] }));
-    if (opps[c.n] && opps[c.n].some(v => v > 0)) notes.push(T('esferes'));
+    const k = _nName(c.n), notes = [];
+    if (keys[k]) notes.push(keys[k] === 1 ? T('1 clau') : T('{n} claus', { n: keys[k] }));
+    if (opps[k] && opps[k].some(v => v > 0)) notes.push(T('esferes'));
     const tag = notes.length ? ` <span class="tag bad">${esc(notes.join(' · '))}</span>` : '';
     return `<tr><td><b>${esc(c.n)}</b> <span class="muted" style="font-size:12.5px">· ${esc(label(c.s))}</span>${tag}</td>`
-      + `<td class="num">${kv[c.n] ? kv[c.n].toLocaleString(document.documentElement.lang) + ' ka' : '—'}</td>`
+      + `<td class="num">${kv[k] ? kv[k].toLocaleString(document.documentElement.lang) + ' ka' : '—'}</td>`
       + `<td style="text-align:right"><button class="cmd" data-copy="${esc('$divorce ' + c.n)}">$divorce</button></td></tr>`;
   }).join('') + '</table>';
 }

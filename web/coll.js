@@ -3,7 +3,8 @@ const COLL = __DATA__;
 const album = document.querySelector('#coll .album'), chips = document.getElementById('chips'), hide = document.getElementById('hideMine'), title = document.getElementById('albumTitle');
 const ORDER = { wish: 0, alta: 1, other: 2, free: 3, mine: 4 };  // primer el que et falta
 const kind = c => c.st === 'Meu' ? 'mine' : c.st !== 'Lliure' ? 'other' : c.wl ? 'wish' : c.prio === 'Alta' ? 'alta' : 'free';
-const kaMap = () => { try { return JSON.parse(localStorage.getItem('mudae-millores') || '{}').ka || {}; } catch (e) { return {}; } };
+const _collNorm = s => (typeof window !== 'undefined' && window.normName ? window.normName(s) : String(s || '').trim().toLowerCase());
+const kaMap = () => { try { const ka = JSON.parse(localStorage.getItem('mudae-millores') || '{}').ka || {}; return Object.fromEntries(Object.entries(ka).map(([k, v]) => [_collNorm(k), v])); } catch (e) { return {}; } };
 let cur = Object.keys(COLL)[0];
 // sense cap sèrie, el missatge va on hi hauria les barres: l'àlbum (amagat) es queda, que la resta del codi el fa servir
 if (!cur) document.querySelector('#coll .bars').innerHTML =
@@ -12,7 +13,7 @@ try { const saved = localStorage.getItem('mudae-coll'); if (saved in COLL) cur =
 function draw() {
   if (!cur) return;
   const kv = kaMap(), list = COLL[cur], mine = list.filter(c => c.st === 'Meu').length;
-  const sumKa = list.reduce((s, c) => s + (c.st === 'Meu' ? (kv[c.n] || 0) : 0), 0);
+  const sumKa = list.reduce((s, c) => s + (c.st === 'Meu' ? (kv[_collNorm(c.n)] || 0) : 0), 0);
   title.textContent = `${cur} · ` + T('{a} de {b}', { a: mine, b: list.length }) + (sumKa ? ' · ' + sumKa.toLocaleString(document.documentElement.lang) + ' ka' : '');
   document.getElementById('albumGen').innerHTML = recLine(cur);
   document.querySelectorAll('.row[data-serie]').forEach(r => {
@@ -26,7 +27,7 @@ function draw() {
       const tip = { mine: T('Teu'), other: T('De {o}: per intercanviar', { o: c.o }), wish: T('Lliure i a la teva wishlist'),
                     alta: T('Lliure · prioritat alta'), free: T('Lliure · prioritat {p}', { p: T(c.prio) }) }[k];
       if (k === 'mine') {
-        const v = kv[c.n];
+        const v = kv[_collNorm(c.n)];
         return `<span class="ch mine" data-tip="${esc(v ? `${T('Teu')} · ${v.toLocaleString(document.documentElement.lang)} ka` : T('Teu'))}">${esc(c.n)}${v ? `<small>${v.toLocaleString(document.documentElement.lang)} ka</small>` : ''}</span>`;
       }
       const inner = `${k === 'wish' ? '<span class="star">★</span> ' : ''}${esc(c.n)}${k === 'other' ? `<small>${esc(c.o)}</small>` : ''}`;
