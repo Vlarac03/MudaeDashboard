@@ -17,6 +17,22 @@ const fmtK = n => n.toLocaleString(document.documentElement.lang);
 // Nivells del $opp o del $os: Mudae posa [MAX] en lloc de [LVL n] quan ja és al màxim
 const LVL = /\[(?:LVL\s*(\d+)|MAX)\]/;
 const levelsOf = (text, max) => [...text.matchAll(new RegExp(LVL, 'g'))].slice(0, 10).map((m, i) => m[1] != null ? +m[1] : max(i + 1));
+function readTuBalances(text) {
+  const out = {};
+  const re = /(?:Capital|Stock)\*{0,2}\s*:\s*\*{0,2}(<a?:\w+:\d+>|:[\w~]+:)?\s*(\d[\d.,]*)\*{0,2}(?:\s*(<a?:\w+:\d+>|:[\w~]+:|\b(?:sp|spheres?|ka|kakera)\b))?/gi;
+  for (const m of text.matchAll(re)) {
+    const val = num(m[2]), unit = ((m[1] || '') + ' ' + (m[3] || '')).toLowerCase();
+    if (/sp|sphere/.test(unit)) out.sp = val;
+    else if (/ka|kakera/.test(unit)) out.k = val;
+    else {
+      const ctx = text.slice(Math.max(0, m.index - 140), m.index);
+      if (/\$oh|\$oc|sphere/i.test(ctx)) out.sp = val;
+      else if (out.k == null) out.k = val;
+      else out.sp = val;
+    }
+  }
+  return out;
+}
 function readMudae(text, tv) {
   const out = {}, have = text.match(/(?:Tienes|You have|Tens|Vous avez|Hai|Du hast|Você tem)\s+(\d[\d.,]*)/i);
   // $bonus: «· Rolls por hora: +8 (6 $k + 1 $kl + 1 $kt)», una línia per bonus, en dues pàgines (la 2 no porta ni el $limroul ni el $kl).
@@ -93,8 +109,8 @@ function readMudae(text, tv) {
   } else if (/^.+?·.*\(\d+\)\s*$/m.test(text) && !/Capital:/i.test(text)) {  // $mmy= / $mmy=s: «Lanie Parish · 🔑 (1)», els que tenen claus
     out.keys = text.split(/\r?\n/).map(l => l.match(/^\s*(.+?)\s*·.*\((\d+)\)\s*$/)).filter(Boolean)
       .map(m => [m[1], +m[2]]).sort((a, b) => b[1] - a[1]);
-  } else if (/Capital:/i.test(text)) {  // $tu: «Capital: 4.532:kakera:» i, a la part de les esferes, «Capital: 1.725 :sp:»
-    [...text.matchAll(/Capital:\s*(\d[\d.,]*)\s*(:sp:)?/gi)].forEach((m, i) => { if (m[2] || i > 0) out.sp = num(m[1]); else out.k = num(m[1]); });
+  } else if (/(?:Capital|Stock)\*{0,2}:/i.test(text)) {  // $tu: «Capital: 4.532:kakera:» i, a la part de les esferes, «Capital: 1.725 :sp:»
+    Object.assign(out, readTuBalances(text));
   }
   return out;
 }
@@ -105,9 +121,9 @@ const p10Count = e => Math.round(e <= 2000 ? e / 20 : e <= 2800 ? 100 + (e - 200
 // Del $bonus, el que fa servir el tauler: poder màxim i el que gasta cada botó de kakera, esferes del $oh i hores del $rt
 // Etiquetes del $bonus en castellà i anglès
 function bonusFacts(B) {
-  const get = (label, value) => { const r = (B || []).find(([l]) => label.test(l)), m = r && r[1].match(value); return m ? +m[1] : null; };
+  const get = (label, value) => { const r = (B || []).find(([l]) => label.test(l)), m = r && r[1].match(value); return m ? num(m[1]) : null; };
   return { pmax: get(/m[aá]x.*kakera|kakera.*m[aá]x/i, /(\d+)\s*%/), pcost: get(/(?:cost|coût).*kakera/i, /(\d+)\s*%/),
-    oh: get(/\$oh\b/i, /\+\s*(\d+)/), rt: get(/\$rt\b/i, /(\d+)\s*h/), wl: get(/(?:espacio|slot).*(?:lista de deseos|wishlist)|wishlist.*slot/i, /\+\s*(\d+)/) };
+    oh: get(/\$oh\b/i, /\+\s*(\d[\d.,]*)/), rt: get(/\$rt\b/i, /(\d+)\s*h/), wl: get(/(?:espacio|slot).*(?:lista de deseos|wishlist)|wishlist.*slot/i, /\+\s*(\d+)/) };
 }
 // Efectes de cada pis a la torre `t` (1 és la primera), de la wiki de Mudae («Kakera Tower/Perks»); null: com a la llista (la torre 1).
 // El que surt del $kt enganxat mana sobre això. Les torres de la 2 a la 100 canvien molts pisos (verificat amb mostres reals de torre 2).
@@ -248,7 +264,8 @@ function staleAlerts() {
     const weekly = [...(sd !== null && sd >= 7 ? ['$imaa+os'] : []),
       ...Object.entries(M.at || {}).filter(([, t]) => Math.floor((Date.now() - t) / 864e5) >= 7).map(([c]) => c === '$opp' ? '$mmz10+s' : c)];
     if (weekly.length) {
-      rows.push(`<li class="stale-alert"><span class="tag">${esc(T('Setmanal'))}</span><span>${esc(T('Toca posar al dia (fa més de 7 dies): {list}', { list: weekly.join(' · ') }))}</span><button type="button" class="go" data-goto="mill">${esc(T('Millores'))} →</button></li>`);
+      const goEines = weekly.length === 1 && weekly[0] === '$imaa+os';
+      rows.push(`<li class="stale-alert"><span class="tag">${esc(T('Setmanal'))}</span><span>${esc(T('Toca posar al dia (fa més de 7 dies): {list}', { list: weekly.join(' · ') }))}</span><button type="button" class="go" data-goto="${goEines ? 'eines' : 'mill'}">${esc(goEines ? T('Posar al dia') : T('Millores'))} →</button></li>`);
       noti.push(weekly.join(', '));
     }
   }
@@ -256,7 +273,8 @@ function staleAlerts() {
     try {
       const today = new Date().toLocaleDateString('sv');
       if (localStorage.getItem('mudae-noti') === '1' && localStorage.getItem('mudae-stale-noti') !== today) {
-        new Notification(T('Toca posar al dia'), { body: noti.join(' · ') });
+        const n = new Notification(T('Toca posar al dia'), { body: noti.join(' · '), tag: 'mudae-stale' });
+        n.onclick = () => { window.focus(); if (window.pywebview?.api?.focus_app) window.pywebview.api.focus_app(); if (typeof go === 'function') go('avui'); scrollTo({ top: 0 }); n.close(); };
         localStorage.setItem('mudae-stale-noti', today);
       }
     } catch (e) {}
@@ -380,16 +398,28 @@ function millDraw() {
   const serOf = {};
   if (typeof COLL !== 'undefined') for (const [s, list] of Object.entries(COLL)) for (const c of list) if (c.st === 'Meu') serOf[c.n] ||= s;
   const has10Set = new Set(has10);
-  const ordSel = $id('perkOrd');
+  const ordSel = $id('perkOrd'), serStats = [];
   if (typeof COLL !== 'undefined') for (const opt of ordSel.options) {
     if (!opt.value || !COLL[opt.value]) continue;
     const mine = COLL[opt.value].filter(c => c.st === 'Meu');
     const done = mine.filter(c => has10Set.has(c.n)).length;
     opt.textContent = `${opt.value} (${done}/${mine.length})`;
+    serStats.push({ s: opt.value, done, total: mine.length });
+  }
+  const curStat = ordSel.value && serStats.find(x => x.s === ordSel.value);
+  if (curStat && curStat.done >= curStat.total) {
+    const nextSer = serStats.filter(x => x.done < x.total)
+      .sort((a, b) => b.done - a.done || (a.total - a.done) - (b.total - b.done) || a.s.localeCompare(b.s))[0];
+    if (nextSer) {
+      ordSel.value = nextSer.s;
+      try { localStorage.setItem('mudae-perkOrd', nextSer.s); } catch (e) {}
+    }
   }
   const pick = ordSel.value, inPick = new Set(pick && COLL[pick] ? COLL[pick].map(c => c.n) : []);
-  const cands = Object.keys(serOf).filter(n => !has10Set.has(n) && n !== (M.opp && M.opp.name) && (!pick || inPick.has(n)))
-    .sort((a, b) => (keyOf[b] || 0) - (keyOf[a] || 0) || ((M.ka && M.ka[b]) || 0) - ((M.ka && M.ka[a]) || 0) || serOf[a].localeCompare(serOf[b]) || a.localeCompare(b)).slice(0, 3);
+  const allCands = Object.keys(serOf).filter(n => !has10Set.has(n) && n !== (M.opp && M.opp.name))
+    .sort((a, b) => (keyOf[b] || 0) - (keyOf[a] || 0) || ((M.ka && M.ka[b]) || 0) - ((M.ka && M.ka[a]) || 0) || serOf[a].localeCompare(serOf[b]) || a.localeCompare(b));
+  const cands = (pick ? allCands.filter(n => inPick.has(n)) : allCands).slice(0, 3);
+  const fallbackCands = allCands.slice(0, 3);
   const about = n => [serOf[n], M.keys ? (keyOf[n] === 1 ? T('1 clau') : T('{n} claus', { n: keyOf[n] || 0 })) : '', M.ka && M.ka[n] ? fmtK(M.ka[n]) + ' ka' : ''].filter(Boolean).join(' · ');
   // la millora 10 a uns quants personatges, amb el que costen sumades i si les pots pagar amb `budget` esferes
   const put10 = (names, budget) => names.map((n, i) => `<li><button class="cmd" data-copy="${esc('$opp ' + n)}">${esc('$opp ' + n)}</button> <b>${esc(T('Millora {n}', { n: 10 }))}</b> · ${fmtK(1000)}`
@@ -409,16 +439,31 @@ function millDraw() {
   let perkHtml;
   const R = M.opp && !often && !done10 ? refundPlan(M.opp.levels) : null;
   const hasOpps = Object.keys(M.opps || {}).length > 0;
+  const oftenTodo = (M.keys || []).filter(([n, k]) => k >= KEYS_OFTEN && ![9, 5, 4, 3, 2].every(p => ((M.opps || {})[n] || [])[p - 1] >= perkMax(p))).map(([n]) => n).slice(0, 3);
+  const oftenBtns = () => oftenTodo.map(n => `<li><button class="cmd" data-copy="${esc('$opp ' + n)}">${esc('$opp ' + n)}</button> <span class="muted" style="font-size:13px">${esc(about(n))}</span></li>`).join('');
+  const suggest10 = () => {
+    const list = cands.length ? cands : fallbackCands;
+    if (!list.length) return li(T('Posa la millora 10 a un altre personatge teu que no regalaràs: $opp <personatge>.'));
+    if (M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${list[0]} · ${T('Millora {n}', { n: 10 })}`, 1000]);
+    return (pick && !cands.length ? li(T('Els teus personatges de {s} ja la tenen tots (dels que has enganxat amb el $opp): tria una altra sèrie.', { s: pick })) : '') + put10(list);
+  };
   if (!M.opp) {
-    if (!hasOpps) perkHtml = li(T('Enganxa un $opp <personatge> per veure-hi els nivells'));
-    else if (!done10) {
-      perkHtml = put10(cands) || li(pick ? T('Els teus personatges de {s} ja la tenen tots (dels que has enganxat amb el $opp): tria una altra sèrie.', { s: pick })
-        : T('Posa la millora 10 a un altre personatge teu que no regalaràs: $opp <personatge>.'));
-      if (cands.length && M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${cands[0]} · ${T('Millora {n}', { n: 10 })}`, 1000]);
+    if (!done10) {
+      if (!hasOpps) {
+        if (n10 === 0 && fallbackCands.length) perkHtml = suggest10();
+        else if (n10 > 0) {
+          perkHtml = `<li><button class="cmd" data-copy="$mmz10+s">$mmz10+s</button> ${esc(T('Enganxa el $mmz10+s per saber quins personatges ja tenen la millora 10 i a qui posar-la.'))}</li>`;
+          if (M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${T('Millora {n}', { n: 10 })} ($mmz10+s)`, 1000]);
+        } else perkHtml = li(T('Enganxa un $opp <personatge> per veure-hi els nivells'));
+      } else perkHtml = suggest10();
     } else {
       perkHtml = li(stage3 ? STAGE3
         : shopOk ? T('Para de gastar en personatges que no et surten sovint: ara, la botiga d\'esferes ($os).')
         : T('Aquest no et surt sovint: no hi gastis més. Posa les millores 9, 5, 4, 3 i 2 als que et surten més (mira el $mmy=s); la botiga, després.'));
+      if (!perksDone && oftenTodo.length) {
+        perkHtml += oftenBtns();
+        if (M.sp >= 200) ready.push(['perkBox', T('Esferes'), `${oftenTodo[0]} · $opp`, 200]);
+      }
     }
   } else if (R) {  // té esferes a les 1-9 i no et surt sovint: millor tornar-les ($or) i posar-les a la 10
     const name = M.opp.name, budget = R.back + (M.sp || 0);
@@ -431,11 +476,14 @@ function millDraw() {
     perkHtml = buyList(buys, ('$opp ' + M.opp.name).trim(), PDESC, 'perk');
     if (buys.length && M.sp >= buys[0].cost) ready.push(['perkBox', T('Esferes'), `${M.opp.name} · ${T('Millora {n}', { n: buys[0].n })} · LVL ${buys[0].l}`, buys[0].cost]);
     if (!perkHtml && !often && !stage3) {  // aquest ja té la 10: la 10, a uns altres, o, si ja la tenen tots, la botiga
-      perkHtml = done10 ? li(shopOk ? T('Para de gastar en personatges que no et surten sovint: ara, la botiga d\'esferes ($os).')
-          : T('Aquest no et surt sovint: no hi gastis més. Posa les millores 9, 5, 4, 3 i 2 als que et surten més (mira el $mmy=s); la botiga, després.'))
-        : put10(cands) || li(pick ? T('Els teus personatges de {s} ja la tenen tots (dels que has enganxat amb el $opp): tria una altra sèrie.', { s: pick })
-          : T('Posa la millora 10 a un altre personatge teu que no regalaràs: $opp <personatge>.'));
-      if (!done10 && cands.length && M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${cands[0]} · ${T('Millora {n}', { n: 10 })}`, 1000]);
+      if (done10) {
+        perkHtml = li(shopOk ? T('Para de gastar en personatges que no et surten sovint: ara, la botiga d\'esferes ($os).')
+          : T('Aquest no et surt sovint: no hi gastis més. Posa les millores 9, 5, 4, 3 i 2 als que et surten més (mira el $mmy=s); la botiga, després.'));
+        if (!perksDone && oftenTodo.length) {
+          perkHtml += oftenBtns();
+          if (M.sp >= 200) ready.push(['perkBox', T('Esferes'), `${oftenTodo[0]} · $opp`, 200]);
+        }
+      } else perkHtml = suggest10();
     }
     if (!perkHtml) {  // millorat del tot: a la fase final, els següents amb més claus que encara no ho són
       const nextMax = stage3 ? (M.keys || []).map(([n]) => n).filter(n => n !== M.opp.name && !(M.opps && M.opps[n] && M.opps[n].every((v, i) => v >= perkMax(i + 1)))).slice(0, 3) : [];
@@ -471,6 +519,7 @@ function millDraw() {
     + (!M.shop ? li(T('Enganxa el $os per veure-hi els nivells'))
     : (shopOk ? buyList(shopBuys, '$os', SDESC, 'shop') || li(T('Ja tens al màxim les que et serveixen. Les altres reforcen millores que cap personatge teu no té.')) : '') + (stage3 ? li(STAGE3) : ''));
   if (shopOk && shopBuys.length && M.sp >= shopBuys[0].cost) ready.push(['shopBox', T("Botiga d'esferes"), `${T('Millora {n}', { n: shopBuys[0].n })} · LVL ${shopBuys[0].l}`, shopBuys[0].cost]);
+  else if (shopOk && !M.shop && M.sp >= 4000) ready.push(['shopBox', T("Botiga d'esferes"), '$os', 4000]);
   millAlert(ready);
   if (window.pendDraw) pendDraw();
 }
@@ -546,6 +595,6 @@ document.addEventListener('change', ev => {
 millDraw();
 // el $tu enganxat a «Què toca ara» també posa al dia la kakera i les esferes d'aquí
 window.millTu = text => {  // només la kakera i les esferes: la resta del que pugui semblar-hi, no
-  const got = readMudae(text, M.tv); if (got.k == null && got.sp == null) return;
+  const got = readTuBalances(text); if (got.k == null && got.sp == null) return;
   if (got.k != null) M.k = got.k; if (got.sp != null) M.sp = got.sp; millSave(); millDraw();
 };

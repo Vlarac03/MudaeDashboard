@@ -83,6 +83,14 @@ class Api:
         except (ValueError, OSError) as ex:
             return {"ok": False, "error": str(ex)}
 
+    def focus_app(self):
+        """Restores/focuses the desktop window when a notification is clicked."""
+        if self._window:
+            try:
+                self._window.restore()
+            except Exception:
+                pass
+
     def close_app(self):
         """Closes the desktop window (used during self-update or /quit)."""
         if self._window:

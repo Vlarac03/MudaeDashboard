@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 const sample = name => readFileSync(new URL(`./mostres/${name}.txt`, import.meta.url), 'utf8');  // missatges de Mudae tal com surten
 
 const js = readFileSync(new URL('../web/mill.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');  // el JavaScript de la pestanya, tal com va al tauler
+const fn = name => js.match(new RegExp(`function ${name}[\\s\\S]*?\\n}\\n`))[0];
 const BADGES = ['Bronze', 'Silver', 'Gold', 'Sapphire', 'Ruby', 'Emerald', 'Diamond'].map(n => [n, 0]);
 const num = js.match(/const num = [^\n]*/)[0];
 const costs = js.match(/const PCOST[^\n]*\n[^\n]*\n[^\n]*/)[0], lvl = js.match(/const LVL[^\n]*\n[^\n]*/)[0];
-const readFull = new Function('BADGES', [num, costs, lvl, js.match(/function readMudae[\s\S]*?\n}\n/)[0]].join('\n') + 'return readMudae;')(BADGES);
+const readFull = new Function('BADGES', [num, costs, lvl, fn('readTuBalances'), fn('readMudae')].join('\n') + 'return readMudae;')(BADGES);
 // els efectes de cada pis (fd, fdT) es proven a part; la resta de proves comparen només el que ve darrere
 const readMudae = (t, tv) => { const r = readFull(t, tv); delete r.fd; delete r.fdT; return r; };
 
@@ -94,7 +95,6 @@ assert.deepEqual(readMudae('Harem de vlarac\n\nTotal value: 92.012:kakera:\n\nNe
 assert.deepEqual(readMudae('Harem de vlarac\n\nHello Kitty · :silverkey:  (3)\nEevee · :bronzekey:  (2)', 5000), {
   keys: [['Hello Kitty', 3], ['Eevee', 2]],
 });
-const fn = name => js.match(new RegExp(`function ${name}[\\s\\S]*?\\n}\\n`))[0];
 // $os: la botiga d'esferes (10 bonus; alguns ocupen dues línies)
 const os = sample('os');
 assert.deepEqual(readMudae(os, 5000), { shop: [0, 3, 0, 0, 0, 0, 0, 0, 0, 10], sp: 1725 });
@@ -151,7 +151,7 @@ const noEmoji = new Function(js.match(/const noEmoji = [^\n]*/)[0] + '\nreturn n
 assert.equal(readMudae(clip, 5000).bonus, undefined);  // sense treure els emojis, no se n'entén cap línia
 assert.equal(readMudae(noEmoji(clip), 5000).bonus.length, 21);
 assert.equal(noEmoji(' <:sp:123> · Capital: 1.725 :sp:'), ' · Capital: 1.725 :sp:');  // només el del principi de la línia
-const bonusFacts = new Function(fn('bonusFacts') + 'return bonusFacts;')();
+const bonusFacts = new Function(num + '\n' + fn('bonusFacts') + 'return bonusFacts;')();
 assert.deepEqual(bonusFacts(B), { pmax: 110, pcost: 36, oh: 40, rt: 20, wl: 8 });  // 7 de base + 8 = 15 en total
 assert.deepEqual(bonusFacts(readMudae(noEmoji(clip), 5000).bonus), { pmax: 110, pcost: 36, oh: 80, rt: 20, wl: 8 });
 assert.deepEqual(bonusFacts(undefined), { pmax: null, pcost: null, oh: null, rt: null, wl: null });
@@ -326,3 +326,82 @@ assert.equal(notTu(kEsFull), true);
 console.log('millores: totes les proves passen');
 // $opp després de posar la millora 10 («character image» davant del nom, [MAX] a la 10): es llegeix el personatge i la 10
 assert.deepEqual(readMudae(sample('oppMax10'), 5000), { opp: { name: 'Jeremy Johnson', levels: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, sp: 260 });
+
+// bonusFacts amb milers a $oh (+1.720 spheres -> 1720 -> 86 personatges)
+assert.equal(bonusFacts([['$oh bono diario', '+1.720 spheres, 86%']]).oh, 1720);
+assert.equal(p10Count(bonusFacts([['$oh bono diario', '+1.720 spheres']]).oh), 86);
+assert.equal(bonusFacts([['$oh daily bonus', '+2,000 spheres']]).oh, 2000);
+
+// readTuBalances / readMudae: $tuarrange amb :sp: abans de :kakera:, <:sp:id>, Stock: en anglès, i només esferes sota $oh
+assert.deepEqual(readMudae('0 $oh\nCapital: 5.200 :sp:\n\nPoder: 110%\nCapital: 9.000:kakera:', 5000), { sp: 5200, k: 9000 });
+assert.deepEqual(readMudae('Capital: 3.100 <:sp:987654321>', 5000), { sp: 3100 });
+assert.deepEqual(readMudae('Stock: 1,234 :kakera:\n0 $oh left\nStock: 2,500 :sp:', 5000), { k: 1234, sp: 2500 });
+assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { sp: 4200 });
+
+// Simulació de millDraw per als casos d'esferes: sense opps (n10=0 i n10=86), sèrie seleccionada completa i botiga sense $os
+{
+  const runMill = (millState, coll, lsExtra = {}) => {
+    let floors = [];
+    const makeEl = (tag = 'div') => ({
+      tagName: tag, innerHTML: '', textContent: '', hidden: false, value: '', checked: false, style: {}, dataset: {},
+      className: '', children: [], options: [], add(o) { this.options.push(o); },
+      append(...nodes) { this.children.push(...nodes); }, prepend(...nodes) { this.children.unshift(...nodes); },
+      before() {}, insertAdjacentHTML(_pos, html) { this._alertsHtml = (this._alertsHtml || '') + html; },
+      querySelectorAll() { return []; }, querySelector() { return { append() {}, querySelector: sel => floors.find(f => sel.includes(`"${f.dataset.floor}"`)) || null }; },
+      closest() { return null; },
+    });
+    floors = Array.from({ length: 12 }, (_, i) => {
+      const inp = makeEl('input'); inp.dataset = { floor: String(i + 1) }; inp.nextElementSibling = makeEl('span');
+      inp._li = makeEl('li'); inp.closest = () => inp._li; return inp;
+    });
+    const els = Object.fromEntries(['haremKa', 'millSum', 'millMiss', 'towerBox', 'badgeBox', 'perkBox', 'shopBox',
+      'bonusNext', 'bonusFold', 'bonusAll', 'badgeNext', 'badgeMax', 'kakeraNext', 'millG2', 'v-mill',
+      'towerValue', 'towerNum', 'towerNext', 'perkWho', 'perkOrd', 'perkKeys', 'perkNext', 'perkList',
+      'shopNext', 'alertsList', 'alertsN', 'alertsBox', 'millMsg'].map(id => [id, makeEl()]));
+    const doc = {
+      documentElement: { lang: 'ca' },
+      getElementById: id => els[id] || makeEl(),
+      querySelectorAll: sel => sel === 'input[data-floor]' ? floors : [],
+      addEventListener: () => {}, dispatchEvent: () => {},
+    };
+    const win = { Event: function (n) { this.type = n; } };
+    const millJs = js.replace('__BADGES__', JSON.stringify(BADGES)).replace('__PLAN__', '[]')
+      .replace('__TOWER__', JSON.stringify(TOWER)).replace('__PORD__', JSON.stringify(PORD))
+      .replace('__SORD__', '[2,4,9,5,3,1,8,6,7,10]').replace('__PDESC__', JSON.stringify(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, `P${i + 1}`]))))
+      .replace('__SDESC__', '{}');
+    const lsMap = { 'mudae-millores': JSON.stringify(millState), ...lsExtra };
+    const millCtx = {
+      document: doc, window: win, Event: win.Event, Option: function (t, v) { this.text = t; this.textContent = t; this.value = v; },
+      localStorage: { getItem: k => lsMap[k] ?? null, setItem: (k, v) => { lsMap[k] = String(v); } },
+      T: (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, v) => p[v]),
+      esc: s => String(s).replace(/</g, '&lt;').replace(/"/g, '&quot;'),
+      foldOpen: () => false,
+      COLL: coll,
+      META: {},
+    };
+    new Function(...Object.keys(millCtx), millJs)(...Object.values(millCtx));
+    return { els, lsMap };
+  };
+  const allBadges = Object.fromEntries(BADGES.map(([n]) => [n, 4]));
+  const coll1 = { 'Harry Potter': [{ n: 'Harry Potter', st: 'Meu' }, { n: 'Hermione Granger', st: 'Meu' }] };
+  const collBig = { ...coll1, Big: Array.from({ length: 95 }, (_, i) => ({ n: `Char ${i}`, st: 'Meu' })) };
+  // 1) M.sp = 5000 sense opps i n10 = 0: recomana posar la 10 i avisa a Avui
+  let { els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000 }, coll1);
+  assert.match(els.perkNext.innerHTML, /\$opp Harry Potter/);
+  assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Harry Potter · Millora 10/);
+  // 2) M.sp = 5000 sense opps i n10 = 86 (bonus +1.720 spheres, 97 personatges): demana $mmz10+s i avisa a Avui
+  ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+1.720 spheres']] }, collBig));
+  assert.match(els.perkNext.innerHTML, /\$mmz10\+s/);
+  assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Millora 10 \(\$mmz10\+s\)/);
+  // 3) Sèrie seleccionada al màxim: canvia i desa a la sèrie incompleta amb més millores 10 (Castle 1/2 abans que ABBA 0/1)
+  const coll2 = { ...coll1, ABBA: [{ n: 'Agnetha', st: 'Meu' }], Castle: [{ n: 'Kate Beckett', st: 'Meu' }, { n: 'Rick Castle', st: 'Meu' }] };
+  let lsMap;
+  ({ els, lsMap } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 'Hermione Granger': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 'Kate Beckett': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, coll2, { 'mudae-perkOrd': 'Harry Potter' }));
+  assert.equal(els.perkOrd.value, 'Castle');
+  assert.equal(lsMap['mudae-perkOrd'], 'Castle');
+  assert.match(els.perkNext.innerHTML, /\$opp Rick Castle/);
+  assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Rick Castle · Millora 10/);
+  // 4) done10 = true (100 personatges amb la 10) sense $os i M.sp = 5000: avisa Botiga d'esferes ($os)
+  ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+2.000 spheres']], opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, coll1));
+  assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: \$os \(4.*000\)/);
+}

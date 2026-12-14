@@ -91,3 +91,17 @@ document.addEventListener('toggle', ev => {  // toggle no puja: l'escoltem en la
   if (d.closest('#ordres') && document.getElementById('ordQ').value.trim()) return;  // el cercador els obre: no és teu
   try { localStorage.setItem('mudae-fold-' + d.dataset.fold, d.open ? '1' : '0'); } catch (e) {}
 }, true);
+// Alçada de la capçalera en pantalles estretes (<=780 px) i de .gpaste perquè els salts no quedin tapats
+const _sbEl = document.querySelector('.sb'), _gpEl = document.querySelector('.gpaste');
+if (_sbEl || _gpEl) {
+  const _syncFixedH = () => {
+    if (_sbEl) document.documentElement.style.setProperty('--sb-h', Math.ceil(_sbEl.getBoundingClientRect().height) + 'px');
+    if (_gpEl) document.documentElement.style.setProperty('--gpaste-h', Math.ceil(_gpEl.getBoundingClientRect().height) + 'px');
+  };
+  _syncFixedH();
+  if (typeof ResizeObserver === 'function') {
+    const _ro = new ResizeObserver(_syncFixedH);
+    if (_sbEl) _ro.observe(_sbEl);
+    if (_gpEl) _ro.observe(_gpEl);
+  } else addEventListener('resize', _syncFixedH);
+}

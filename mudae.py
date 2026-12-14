@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-APP_VERSION = "2.0.4"
+APP_VERSION = "2.0.5"
 EXE_NAME = "MudaeDashboard.exe"
 FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) if FROZEN else Path(__file__).resolve().parent
@@ -842,19 +842,20 @@ def write_dashboard(d, hist):
     tabs = {"avui": t("Avui"), "coll": t("Col·leccions"), "wl": t("Wishlist"), "trades": t("Intercanvis"),
             "mill": t("Millores"), "eines": t("Posar al dia")}
 
-    def alert(tag, cls, text, go):  # cada avís porta a la pestanya on s'arregla
-        return (f'<li><span class="tag {cls}">{e(tag)}</span><span>{text}</span>'
-                f'<button type="button" class="go" data-goto="{go}">{e(tabs[go])} →</button></li>')
+    def alert(tag, cls, text, go, serie=None):  # cada avís porta a la pestanya on s'arregla
+        btn = (f'<button type="button" class="go" data-open-serie="{e(serie)}">{e(tabs[go])} →</button>'
+               if serie else f'<button type="button" class="go" data-goto="{go}">{e(tabs[go])} →</button>')
+        return f'<li><span class="tag {cls}">{e(tag)}</span><span>{text}</span>{btn}</li>'
     alerts = [alert(t("Wishlist"), "bad", f'<b>{e(w["name"])}</b>: {e(w["todo"])}', "wl") for w in wl_bad]
     for kind, r, prev in d["changes"]:
         if kind == "nou":
             continue
         if r["owner"] == ME:
-            alerts.append(alert(t("Aconseguit"), "good", f'<b>{e(r["name"])}</b> · {e(r["serie"])}', "coll"))
+            alerts.append(alert(t("Aconseguit"), "good", f'<b>{e(r["name"])}</b> · {e(r["serie"])}', "coll", r.get("serie")))
         elif not r["owner"]:
             alerts.append(alert(t("Lliure"), "accent", e(t("{name} ha quedat lliure (era de {prev}): posa'l a la wishlist", name=r["name"], prev=prev)), "wl"))
         else:
-            alerts.append(alert(t("Canvi"), "", e(t("{name} ara és de {owner} (abans: {prev})", name=r["name"], owner=r["owner"], prev=prev or t("lliure"))), "coll"))
+            alerts.append(alert(t("Canvi"), "", e(t("{name} ara és de {owner} (abans: {prev})", name=r["name"], owner=r["owner"], prev=prev or t("lliure"))), "coll", r.get("serie")))
     news = sum(k == "nou" for k, _, _ in d["changes"])
     if news:
         alerts.append(alert(t("Nous"), "", e(t("{n} personatges nous a les teves sèries", n=news)), "coll"))
@@ -1372,9 +1373,11 @@ go(first);
 // els avisos i les xifres del resum porten a la pestanya on es fa la feina
 document.addEventListener('click', ev => {{
   const b = ev.target.closest('[data-goto]'); if (!b) return;
+  const pd = b.closest('#pend'); if (pd) pd.open = false;
   go(b.dataset.goto);
   const at = b.dataset.at && document.getElementById(b.dataset.at);  // p. ex. la targeta de Millores que toca
-  at ? at.scrollIntoView({{ block: 'start' }}) : scrollTo({{ top: 0 }});
+  if (at && at.tagName === 'DETAILS') at.open = true;
+  requestAnimationFrame(() => {{ at ? at.scrollIntoView({{ block: 'start' }}) : scrollTo({{ top: 0 }}); }});
 }});
 // Ajudants del $oc i del $oq de costat: les dues taules a la mateixa altura, encara que el text o els colors de dalt facin més línies en un
 function alignHelpers() {{

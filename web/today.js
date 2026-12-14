@@ -218,7 +218,7 @@ function notify(back) {
   const body = rolls ? notiBody() + (names ? '\n' + T('També: {list}', { list: names }) : '') : '';
   if (document.hidden) document.title = '🔔 ' + title;
   // renotify: amb la mateixa etiqueta, si no, la segona surt sense avisar; requireInteraction: es queda fins que la tanques
-  try { const n = new Notification(title, { body, tag: 'mudae-m', renotify: true, requireInteraction: true }); n.onclick = () => { window.focus(); n.close(); }; } catch (e) {}
+  try { const n = new Notification(title, { body, tag: 'mudae-m', renotify: true, requireInteraction: true }); n.onclick = () => { window.focus(); if (window.pywebview?.api?.focus_app) window.pywebview.api.focus_app(); if (typeof go === 'function') go('avui'); scrollTo({ top: 0 }); n.close(); }; } catch (e) {}
 }
 function notiDraw() {
   const on = notiOn();
@@ -235,7 +235,7 @@ if (notiBtn && HAS_NOTI) {
     }
     try { localStorage.setItem('mudae-noti', '1'); } catch (e) {}
     notiDraw(); beep();
-    try { new Notification(T('Notificacions activades'), { body: T("T'avisaré quan tornis a tenir tirades, el reclam, el $daily, el $vote, el $dk, el $rt o el $p, mentre el tauler sigui obert.") }); } catch (e) {}
+    try { const n = new Notification(T('Notificacions activades'), { body: T("T'avisaré quan tornis a tenir tirades, el reclam, el $daily, el $vote, el $dk, el $rt o el $p, mentre el tauler sigui obert.") }); n.onclick = () => { window.focus(); if (window.pywebview?.api?.focus_app) window.pywebview.api.focus_app(); n.close(); }; } catch (e) {}
   };
 }
 document.addEventListener('change', ev => {
