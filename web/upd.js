@@ -9,15 +9,20 @@ const newIn = document.getElementById('updNew'), txt = document.getElementById('
 const updMsg = document.getElementById('updMsg'), updCmd = document.getElementById('updCmd'), age = document.getElementById('updAge');
 const days = iso => iso ? Math.floor((Date.now() - new Date(iso + 'T00:00:00')) / 864e5) : null;
 const fa = n => n === null ? T('mai') : n === 0 ? T('avui') : n === 1 ? T('ahir') : T('fa {n} dies', { n });
+const ALL = [...serieSel.options].map(o => o.value).filter(v => v !== '__new__' && !SPECIALS.includes(v));
+// Sèrie més antiga d'entre les que actualitza el $imaa+os (fora les especials completes o sense font, i les esborrades)
+function oldestSeries() {
+  const tracked = new Set([...ALL, ...Object.values(SOURCES).map(x => x[1])]);
+  return Object.entries(META.series || {}).filter(([s]) => tracked.has(s)).sort((a, b) => a[1].localeCompare(b[1]))[0] || null;
+}
 (function () {
   const h = days(META.harem), w = days(META.wishlist);
-  const ser = Object.entries(META.series || {}).sort((a, b) => a[1].localeCompare(b[1]))[0];
+  const ser = oldestSeries();
   age.textContent = T('Harem: {h} · Wishlist: {w}', { h: fa(h), w: fa(w) }) + (ser ? ' · ' + T('Sèrie més antiga: {s}, {d}', { s: ser[0], d: fa(days(ser[1])) }) : '');
   if (h === null || h >= 7) age.innerHTML = '<span class="tag bad">' + esc(T('Toca posar al dia el harem: $mma+s')) + '</span> ' + esc(age.textContent);
 })();
 const serieName = () => serieSel.value === '__new__' ? newIn.value.trim() : serieSel.value;
 // totes les sèries d'una vegada: a+ diu la sèrie de cada personatge, o els propietaris, s per privat
-const ALL = [...serieSel.options].map(o => o.value).filter(v => v !== '__new__' && !SPECIALS.includes(v));
 const allNew = document.getElementById('updAllNew');
 const newSeries = () => allNew.value.split('$').map(x => x.trim()).filter(x => x && !ALL.some(a => a.toLowerCase() === x.toLowerCase()));
 const allList = () => [...ALL, ...newSeries()];

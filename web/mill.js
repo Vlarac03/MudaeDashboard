@@ -278,7 +278,7 @@ function staleAlerts() {
       rows.push(`<li class="stale-alert"><span class="tag accent">${esc(T('Posar al dia'))}</span><span>${esc(T('Fa {n} dies que no actualitzes la wishlist', { n: w }))}</span><button class="cmd" data-copy="$wls">$wls</button></li>`);
       noti.push(T('Wishlist ({n} d)', { n: w }));
     }
-    const ser = Object.entries(META.series || {}).sort((a, b) => a[1].localeCompare(b[1]))[0];
+    const ser = typeof oldestSeries === 'function' ? oldestSeries() : Object.entries(META.series || {}).sort((a, b) => a[1].localeCompare(b[1]))[0];
     const sd = ser ? days(ser[1]) : null;
     const weekly = [...(sd !== null && sd >= 7 ? ['$imaa+os'] : []),
       ...Object.entries(M.at || {}).filter(([, t]) => Math.floor((Date.now() - t) / 864e5) >= 7).map(([c]) => c === '$opp' ? '$mmz10+s' : c)];

@@ -343,7 +343,7 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
 
 // Simulació de millDraw per als casos d'esferes: sense opps (n10=0 i n10=86), sèrie seleccionada completa i botiga sense $os
 {
-  const runMill = (millState, coll, lsExtra = {}) => {
+  const runMill = (millState, coll, lsExtra = {}, ctxExtra = {}) => {
     let floors = [];
     const makeEl = (tag = 'div') => ({
       tagName: tag, innerHTML: '', textContent: '', hidden: false, value: '', checked: false, style: {}, dataset: {},
@@ -383,6 +383,7 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
       foldOpen: () => false,
       COLL: coll,
       META: {},
+      ...ctxExtra,
     };
     const res = new Function(...Object.keys(millCtx), millJs + '\nreturn { millRead };')(...Object.values(millCtx));
     return { els, lsMap, millRead: res.millRead };
@@ -442,6 +443,30 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
   assert.equal(els.perk10Tag.hidden, false);
   assert.match(els.perk10Tag.textContent, /Millora 10: 86 \(\+1.*720 esferes\/dia\)/);
   assert.equal(els.perkWho.textContent, 'Nivells de Harry Potter');
+  // 11) oldestSeries i staleAlerts: les especials completes o sense font i les sèries esborrades no disparen l'avís de $imaa+os
+  const updNorm = upd.replace(/\r\n/g, '\n');
+  const oldestSrc = updNorm.match(/function oldestSeries\(\) \{[\s\S]*?\n\}/)[0];
+  const makeOldest = (ALL, SOURCES, META) => new Function('ALL', 'SOURCES', 'META', oldestSrc + '\nreturn oldestSeries;')(ALL, SOURCES, META);
+  const daysFn = iso => iso ? Math.floor((Date.now() - new Date(iso + 'T00:00:00')) / 864e5) : null;
+  const isoAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('sv'); };
+  const today = isoAgo(0), old = isoAgo(10);
+  const runStale = (ALL, SOURCES, META) => {
+    const oldestSeries = makeOldest(ALL, SOURCES, META);
+    const { els: stEls } = runMill({ b: allBadges, f: [], tv: 5000 }, {}, {}, { META, days: daysFn, oldestSeries });
+    return { oldest: oldestSeries(), alertsHtml: stEls.alertsList._alertsHtml || '' };
+  };
+  let res = runStale(['Harry Potter'], {}, { harem: today, wishlist: today, series: { 'Eevee Evolutions': '2026-01-01', 'Harry Potter': today } });
+  assert.deepEqual(res.oldest, ['Harry Potter', today]);
+  assert.doesNotMatch(res.alertsHtml, /\$imaa\+os/);
+  res = runStale(['Harry Potter'], {}, { harem: today, wishlist: today, series: { 'Deleted Series': '2026-01-01', 'Harry Potter': today } });
+  assert.deepEqual(res.oldest, ['Harry Potter', today]);
+  assert.doesNotMatch(res.alertsHtml, /\$imaa\+os/);
+  res = runStale(['Harry Potter', 'Castle'], {}, { harem: today, wishlist: today, series: { 'Harry Potter': today, Castle: old } });
+  assert.deepEqual(res.oldest, ['Castle', old]);
+  assert.match(res.alertsHtml, /\$imaa\+os/);
+  res = runStale(['Harry Potter'], { "Howl's Moving Castle": [40, 'Studio Ghibli'] }, { harem: today, wishlist: today, series: { 'Harry Potter': today, 'Studio Ghibli': old } });
+  assert.deepEqual(res.oldest, ['Studio Ghibli', old]);
+  assert.match(res.alertsHtml, /\$imaa\+os/);
 }
 
 // $mmz10+s amb emojis, claus, notes i negretes; i $opp amb línia en blanc o «Imagen»
