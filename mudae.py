@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-APP_VERSION = "2.0.7"
+APP_VERSION = "2.0.8"
 EXE_NAME = "MudaeDashboard.exe"
 SETUP_NAME = "MudaeDashboard-Setup.exe"
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -2607,9 +2607,15 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
                             if kind == "setup":
                                 entorn = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS2"))}
                                 entorn["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+                                entorn["MUDAE_PID"] = str(os.getpid())
                                 entorn["MUDAE_SETUP"] = target
                                 entorn["MUDAE_EXE"] = str(sys.executable)
-                                ps = "$p = Start-Process -FilePath $env:MUDAE_SETUP -ArgumentList '/VERYSILENT','/NORESTART','/CLOSEAPPLICATIONS' -Wait -PassThru; if ($p.ExitCode -eq 0) { Start-Process -FilePath $env:MUDAE_EXE }"
+                                ps = (
+                                    "Wait-Process -Id $env:MUDAE_PID -Timeout 15 -ErrorAction SilentlyContinue; "
+                                    "$p = Start-Process -FilePath $env:MUDAE_SETUP -ArgumentList '/VERYSILENT','/NORESTART','/CLOSEAPPLICATIONS' -Wait -PassThru; "
+                                    "Remove-Item -LiteralPath $env:MUDAE_SETUP -Force -ErrorAction SilentlyContinue; "
+                                    "if ($p.ExitCode -eq 0) { Start-Process -FilePath $env:MUDAE_EXE }"
+                                )
                                 subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
                                                  env=entorn, close_fds=True, creationflags=0x00000008 | 0x08000000)
                             else:

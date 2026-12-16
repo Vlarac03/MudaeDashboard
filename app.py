@@ -146,18 +146,7 @@ def main():
         js_api=api,
     )
 
-    def _on_closing():
-        try:
-            res = api._window.evaluate_js("window._snapStateWithRev ? window._snapStateWithRev() : null")
-            if isinstance(res, dict) and isinstance(res.get("data"), dict) and res["data"]:
-                mudae.save_state_checked(res["data"], res.get("rev"))
-        except Exception:
-            pass
-
-    try:
-        api._window.events.closing += _on_closing
-    except Exception:
-        pass
+    # Never call evaluate_js in events.closing: on WinForms/EdgeChromium it runs on the UI thread and deadlocks; JS already syncs state before close/actions.
     try:
         try:
             webview.start(gui="edgechromium", icon=str(icon))

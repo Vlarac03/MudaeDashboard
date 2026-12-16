@@ -832,6 +832,52 @@ class EstatApp(Base):
             mudae.DASH, mudae.HIST, mudae.CONFIG_FILE = old_dash, old_hist, old_cfg
             mudae.reload_config()
 
+    def test_frozen_actualitza_setup_espera_pid_i_tanca(self):
+        import socket
+        import subprocess
+        import threading
+        import urllib.request
+        from unittest.mock import patch
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        quit_ev = threading.Event()
+        httpd = mudae.start_server(port=port, use_watchdog=False, on_quit=quit_ev.set)
+        srv = threading.Thread(target=httpd.serve_forever, daemon=True)
+        srv.start()
+        base = f"http://127.0.0.1:{port}"
+        local_open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+        fake_setup = self.tmp / "MudaeDashboard-Setup.exe"
+        popen_calls = []
+
+        def fake_popen(cmd, **kw):
+            popen_calls.append((cmd, kw))
+            return None
+
+        try:
+            with patch.object(mudae, "FROZEN", True), \
+                 patch.object(mudae, "actualitza_exe", return_value=("setup", str(fake_setup))), \
+                 patch.object(subprocess, "Popen", side_effect=fake_popen):
+                req = urllib.request.Request(base + "/actualitza", data=b"{}", headers={"Content-Type": "application/json"})
+                with local_open(req, timeout=3) as r:
+                    res = json.loads(r.read())
+                self.assertEqual(res, {"ok": True, "warn": "", "restart_exe": True})
+                self.assertTrue(quit_ev.wait(timeout=3))
+            self.assertEqual(len(popen_calls), 1)
+            cmd, kw = popen_calls[0]
+            self.assertIn("Wait-Process -Id $env:MUDAE_PID", cmd[-1])
+            self.assertEqual(kw["env"]["MUDAE_PID"], str(os.getpid()))
+            self.assertEqual(kw["env"]["MUDAE_SETUP"], str(fake_setup))
+            self.assertEqual(kw["env"]["MUDAE_EXE"], str(sys.executable))
+            app_src = (Path(__file__).resolve().parent.parent / "app.py").read_text(encoding="utf-8")
+            self.assertNotIn("events.closing +=", app_src)
+            self.assertNotIn(".evaluate_js(", app_src)
+        finally:
+            httpd.shutdown()
+            srv.join(timeout=3)
+            httpd.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
