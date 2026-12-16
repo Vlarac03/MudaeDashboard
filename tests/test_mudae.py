@@ -277,6 +277,37 @@ class Desar(Base):
         for s in ("Castle", "Pingu", "ABBA", "Ranma 1/2"):
             self.assertIn(s, meta_series)
 
+    def test_totes_les_series_personatges_compartits_al_mateix_grup(self):
+        self.write("series/How To Train Your Dragon.txt", "Hiccup\nAstrid\n")
+        self.write("series/How to Train Your Dragon 2.txt", "Hiccup\nAstrid\nValka\n")
+        paste = (
+            "How To Train Your Dragon + How to Train Your Dragon 2 2/3\n\n"
+            "Hiccup  💞 => jo - How To Train Your Dragon\n"
+            "Astrid - How To Train Your Dragon\n"
+            "Valka  💞 => pep - How to Train Your Dragon 2\n"
+        )
+        warn = mudae.save_paste("totes", "", paste)
+        self.assertEqual(warn, "")
+        got = {(r["serie"], r["name"]): r["owner"] for r in mudae.read_series()}
+        self.assertEqual(got[("How To Train Your Dragon", "Hiccup")], "jo")
+        self.assertEqual(got[("How to Train Your Dragon 2", "Hiccup")], "jo")
+        self.assertEqual(got[("How to Train Your Dragon 2", "Valka")], "pep")
+        meta_series = json.loads((self.tmp / "actualitzat.json").read_text(encoding="utf-8")).get("series", {})
+        self.assertIn("How To Train Your Dragon", meta_series)
+        self.assertIn("How to Train Your Dragon 2", meta_series)
+
+    def test_log_event_escriu_i_rota(self):
+        from unittest.mock import patch
+        mudae.log_event("prova", ok=True, info="hola\nmón")
+        log_path = self.tmp / "mudae.log"
+        self.assertTrue(log_path.is_file())
+        txt = log_path.read_text(encoding="utf-8")
+        self.assertIn("[INFO] prova ok=True info=hola món", txt)
+        with patch.object(mudae, "LOG_MAX_BYTES", 80):
+            for i in range(10):
+                mudae.log_event("iter", n=i, extra="x" * 20)
+        self.assertLessEqual(log_path.stat().st_size, 150)
+
     def test_sin_serie_principal_compta_per_a_la_serie_del_grup(self):  # Hiccup surt a la 2 amb la sèrie de la 1, d'un altre grup
         self.write("series/How To Train Your Dragon.txt", "Hiccup\nAstrid\nStoick\n")
         self.write("series/How To Train Your Dragon 2.txt", "Hiccup\nValka\n")

@@ -11,6 +11,7 @@ build/
 MudaeDashboard.exe
 *.spec
 *.zip
+*.log
 __pycache__/
 
 # Imatges que no són nostres (avatar de Mudae, logos de Hypixel): només la icona pròpia

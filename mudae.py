@@ -51,6 +51,33 @@ else:
     DASH = DIR / "dashboard.html"
 DADES.mkdir(parents=True, exist_ok=True)  # si falta (còpia nova), que no peti
 
+_LOG_LOCK = threading.Lock()
+LOG_MAX_BYTES = 512 * 1024
+
+
+def log_event(event, level="INFO", **info):
+    """Afegeix una línia curta al fitxer de registre (dades/mudae.log) amb rotació per mida."""
+    try:
+        path = DADES / "mudae.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ts = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        parts = [f"{ts} [{level}] {event}"]
+        for k, v in info.items():
+            s = str(v).replace("\r", " ").replace("\n", " ")
+            if len(s) > 200:
+                s = s[:197] + "..."
+            parts.append(f"{k}={s}")
+        line = " ".join(parts) + "\n"
+        with _LOG_LOCK:
+            if path.exists() and path.stat().st_size > LOG_MAX_BYTES:
+                tail = path.read_bytes()[-(LOG_MAX_BYTES // 2):]
+                nl = tail.find(b"\n")
+                path.write_bytes(tail[nl + 1:] if nl != -1 else tail)
+            with path.open("a", encoding="utf-8") as f:
+                f.write(line)
+    except OSError:
+        pass
+
 
 def save(path, text):
     """Desa sense deixar mai un fitxer a mitges: primer en un de provisional i després el canvia d'una vegada.
@@ -1620,7 +1647,7 @@ def update_all(text, new=()):
     block_here, all_here = set(), set()
     total, has_title = 0, False
     owner_of = lambda k: next((s for s in member.get(k, []) if not block_here or s.casefold() in block_here), None)
-    got, extra, real, lost, renamed = {}, [], {}, [], []
+    got, extra, real, lost, renamed, read_keys = {}, [], {}, [], [], set()
     foot = False  # a partir de «Pers. sin serie principal en este paquete:», personatges d'altres sèries
     for raw in rows:
         stripped = raw.strip()
@@ -1642,11 +1669,23 @@ def update_all(text, new=()):
             count[src[tail]] = count.get(src[tail], 0) + 1
         s = None if foot else next((s for s in normal if low.endswith(" - " + s.casefold())), None)
         if s:
+            body = line[:-len(s) - 3].strip()  # el que queda és una línia del $imaso de sempre
             if s in new:  # el nom com el diu Mudae, no com l'has escrit
                 real.setdefault(s, line[-len(s):])
-            got.setdefault(s, []).append(line[:-len(s) - 3].strip())  # el que queda és una línia del $imaso de sempre
+            got.setdefault(s, []).append(body)
+            k = name_of(body)
+            read_keys.add((s, k))
+            # un personatge compartit entre sèries del mateix bloc (HTTYD i HTTYD 2) només surt sota la principal: el propaguem
+            for ms in member.get(k, ()):
+                if ms != s and ms.casefold() in block_here:
+                    got.setdefault(ms, []).append(body)
         elif " - " in line and (body := line.rsplit(" - ", 1)[0].strip()) and (ms := owner_of(name_of(body))):
+            k = name_of(body)
             got.setdefault(ms, []).append(body)
+            read_keys.add((ms, k))
+            for other_ms in member.get(k, ()):
+                if other_ms != ms and other_ms.casefold() in block_here:
+                    got.setdefault(other_ms, []).append(body)
         elif " - " in line and any(low.startswith(n + " ") for n in spec_names):
             extra.append(line.rsplit(" - ", 1)[0].strip())
         elif tail in src:  # de la sèrie d'on surt una especial, però no és de l'especial
@@ -1656,6 +1695,7 @@ def update_all(text, new=()):
             if s not in got:
                 renamed.append(s)
             got.setdefault(s, []).append(body)
+            read_keys.add((s, name_of(body)))
         elif " - " in line:  # de la llista «sin serie principal» i encara no és a cap sèrie teva: no sabem de quina és
             lost.append(re.split(r"\s*(?:💞|=>)", line.rsplit(" - ", 1)[0])[0].strip())
     # un nom repetit (p. ex. el $mma+s enganxat amb la resposta: «Agnetha - ABBA»): un cop, i mana la línia amb propietari
@@ -1666,7 +1706,7 @@ def update_all(text, new=()):
             if k not in best or (body.casefold() != k and best[k].casefold() == k):
                 best[k] = body
         got[s] = list(best.values())
-    read = sum(map(len, got.values())) + len(extra) + other
+    read = len(read_keys) + len(extra) + other
     if count:  # la mida de cada sèrie d'on surten les especials, per fer els grups de 1.000
         save_sources({sp: {s: count[s] for s in d if s in count} for sp, d in srcs.items()})
     done, short, mine = 0, [], []
@@ -1690,6 +1730,7 @@ def update_all(text, new=()):
     if not done and not short and mine and new:
         return t("{series} no té personatges propis a Mudae: tots són de {other}. No l'he creada.", series=", ".join(new), other=", ".join(mine))
     if not done and not short:
+        log_event("update_all", level="WARN", done=0, short=0, lost=len(lost), read=read, total=total, error="cap_personatge")
         raise ValueError(t("No he trobat cap personatge de les teves sèries. Copia tots els missatges que t'ha enviat Mudae."))
     # sense «No hi surten»: amb l'ordre per grups, les sèries dels altres grups no hi surten mai
     warn = []
@@ -1702,6 +1743,7 @@ def update_all(text, new=()):
         warn.append(t("Si l'ordre tenia h, w o wh (gènere), tria Homes, Dones o Tots dos a «Posar al dia»."))
     if renamed:
         warn.append(t("Desades amb el nom de Mudae: {series}. Si a «Sèries noves» les havies escrit d'una altra manera, esborra-les d'allà.", series=", ".join(renamed)))
+    log_event("update_all", done=done, short=",".join(short) or "-", lost=len(lost), read=read, total=total, has_title=has_title)
     return " ".join(warn)
 
 
@@ -2241,17 +2283,20 @@ def actualitza_exe():
         raise ValueError(t("Només funciona amb l'aplicació (.exe)."))
     info = release_exe_info()
     if not info:
+        log_event("actualitza_exe", status="up_to_date", current=APP_VERSION)
         return None
-    _, url, sha256, name = info
+    tag, url, sha256, name = info
     if name == SETUP_NAME:
         import tempfile
         dest = Path(tempfile.gettempdir()) / SETUP_NAME
         baixa_exe(url, dest, sha256)
+        log_event("actualitza_exe", status="downloaded", kind="setup", tag=tag)
         return "setup", str(dest)
     actual = Path(sys.executable)
     nou = actual.with_name(actual.name + ".new")
     baixa_exe(url, nou, sha256)
     canvia_exe(nou, actual)
+    log_event("actualitza_exe", status="downloaded", kind="exe", tag=tag)
     return "exe", str(actual)
 
 
@@ -2286,7 +2331,7 @@ def make_backup_zip():
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         if src.is_dir():
             for f in sorted(src.rglob("*")):
-                if f.is_file() and not f.name.endswith(".nou"):
+                if f.is_file() and not f.name.endswith((".nou", ".log")):
                     rel = f.relative_to(src).as_posix()
                     z.write(f, "dades/" + rel)
     return buf.getvalue()
@@ -2607,12 +2652,14 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
                 try:
                     with busy:
                         upd = actualitza_exe()
+                    log_event("actualitza", kind=upd[0] if upd else "none")
                     self.reply({"ok": True, "warn": "", "restart_exe": bool(upd)})
                     if upd:
                         kind, target = upd
                         def _restart():
                             import subprocess
                             time.sleep(0.4)
+                            log_event("actualitza_spawn", kind=kind, pid=os.getpid())
                             if kind == "setup":
                                 entorn = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS2"))}
                                 entorn["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
@@ -2636,6 +2683,7 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
                         threading.Thread(target=_restart, daemon=True).start()
                     return
                 except (OSError, ValueError) as ex:
+                    log_event("actualitza_error", level="ERROR", error=ex)
                     return self.reply({"ok": False, "error": str(ex)})
             if FROZEN:
                 try:
@@ -2643,8 +2691,11 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
                     with busy:
                         warn = do_action(action, body) or ""
                         run()
+                    if warn or action in ("dades", "actualitza", "novetats", "esborra"):
+                        log_event("accio", action=action, ok=True, warn=warn or "-")
                     return self.reply({"ok": True, "warn": warn})
                 except (RuntimeError, ValueError, KeyError, OSError) as ex:
+                    log_event("accio_error", level="ERROR", action=action, error=ex)
                     return self.reply({"ok": False, "error": str(ex)})
             try:
                 py = Path(sys.executable).with_name("python.exe")
@@ -2655,7 +2706,10 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
                 err = (r.stderr.strip().splitlines() or ["Error desconegut"])[-1]
                 warn = next((l[6:] for l in r.stdout.splitlines() if l.startswith("AVIS: ")), "")
                 res = {"ok": True, "warn": warn} if r.returncode == 0 else {"ok": False, "error": err}
+                if r.returncode != 0 or warn:
+                    log_event("accio", level="ERROR" if r.returncode != 0 else "INFO", action=action, ok=(r.returncode == 0), warn=warn or "-", error=err if r.returncode != 0 else "-")
             except Exception as ex:
+                log_event("accio_error", level="ERROR", action=action, error=ex)
                 res = {"ok": False, "error": str(ex)}
             # aquest servidor és codi vell (versió nova o git pull): n'engega un de nou, que li demanarà que plegui (com fa Actualitza.bat)
             res["restart"] = (res["ok"] and _versio() != VERSION

@@ -132,6 +132,7 @@ def main():
     mudae.run()
     api = Api()
     httpd, port = _start_http(api.close_app)
+    mudae.log_event("app_start", version=mudae.APP_VERSION, frozen=mudae.FROZEN, installed=mudae.IS_INSTALLED, port=port)
     icon = mudae.DIR / "icones" / "mudae.ico"
     if not icon.exists():
         icon = mudae.APP_DIR / "icones" / "tauler.ico"
@@ -153,6 +154,7 @@ def main():
         except Exception:
             webview.start(icon=str(icon))
     finally:
+        mudae.log_event("app_exit")
         httpd.shutdown()
 
 
