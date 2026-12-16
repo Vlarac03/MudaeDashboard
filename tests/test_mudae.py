@@ -896,6 +896,8 @@ class EstatApp(Base):
             self.assertEqual(kw["env"]["MUDAE_PID"], str(os.getpid()))
             self.assertEqual(kw["env"]["MUDAE_SETUP"], str(fake_setup))
             self.assertEqual(kw["env"]["MUDAE_EXE"], str(sys.executable))
+            self.assertEqual(kw["creationflags"], 0x08000000 | 0x00000200)
+            self.assertEqual(kw["stdin"], subprocess.DEVNULL)
             app_src = (Path(__file__).resolve().parent.parent / "app.py").read_text(encoding="utf-8")
             self.assertNotIn("events.closing +=", app_src)
             self.assertNotIn(".evaluate_js(", app_src)

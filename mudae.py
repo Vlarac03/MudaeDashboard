@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-APP_VERSION = "2.0.9"
+APP_VERSION = "2.0.10"
 EXE_NAME = "MudaeDashboard.exe"
 SETUP_NAME = "MudaeDashboard-Setup.exe"
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -2626,7 +2626,8 @@ def start_server(port=PORT, use_watchdog=True, on_quit=None, force_takeover=Fals
                                     "if ($p.ExitCode -eq 0) { Start-Process -FilePath $env:MUDAE_EXE }"
                                 )
                                 subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
-                                                 env=entorn, close_fds=True, creationflags=0x00000008 | 0x08000000)
+                                                 env=entorn, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                                 close_fds=True, creationflags=0x08000000 | 0x00000200)
                             else:
                                 reobre_exe(Path(target))
                             httpd.shutdown()
