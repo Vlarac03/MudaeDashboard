@@ -251,6 +251,32 @@ class Desar(Base):
         self.assertIn("Code Lyoko", warn)
         self.assertIn("Kaito Kuroba", warn)
 
+    def test_totes_les_series_diversos_grups_junts(self):  # diversos grups enganxats de cop amb «Pers. sin serie principal» entremig
+        self.write("series/Castle.txt", "Kate Beckett\nRichard Castle\n")
+        self.write("series/Pingu.txt", "Pingu\n")
+        self.write("series/ABBA.txt", "Agnetha\n")
+        self.write("series/Ranma 1／2.txt", "Ranma Saotome\n")
+        paste = (
+            "Castle + Pingu 2/3\n\n"
+            "Kate Beckett  💞 => jo - Castle\n"
+            "Pingu - Pingu\n\n"
+            "Pers. sin serie principal en este paquete:\n\n"
+            "Richard Castle - SpinOff\n\n"
+            "ABBA + Ranma 1/2 1/2\n\n"
+            "Agnetha  💞 => pep - ABBA\n"
+            "Ranma Saotome - Ranma 1/2\n"
+        )
+        warn = mudae.save_paste("totes", "", paste)
+        self.assertEqual(warn, "")
+        got = {(r["serie"], r["name"]): r["owner"] for r in mudae.read_series()}
+        self.assertEqual(got[("Castle", "Kate Beckett")], "jo")
+        self.assertEqual(got[("Castle", "Richard Castle")], "")
+        self.assertEqual(got[("ABBA", "Agnetha")], "pep")
+        self.assertEqual(got[("Ranma 1/2", "Ranma Saotome")], "")
+        meta_series = json.loads((self.tmp / "actualitzat.json").read_text(encoding="utf-8")).get("series", {})
+        for s in ("Castle", "Pingu", "ABBA", "Ranma 1/2"):
+            self.assertIn(s, meta_series)
+
     def test_sin_serie_principal_compta_per_a_la_serie_del_grup(self):  # Hiccup surt a la 2 amb la sèrie de la 1, d'un altre grup
         self.write("series/How To Train Your Dragon.txt", "Hiccup\nAstrid\nStoick\n")
         self.write("series/How To Train Your Dragon 2.txt", "Hiccup\nValka\n")

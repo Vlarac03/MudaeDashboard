@@ -1615,14 +1615,24 @@ def update_all(text, new=()):
     src = {s.casefold(): s for d in srcs.values() for s in d}  # «Howl's Moving Castle»: només hi compten els de l'especial
     count, other = {}, 0
     rows = text.splitlines()
-    title = next((r for r in rows[:6] if IMASO_TITLE.match(r.strip())), None)
-    # les sèries d'aquesta resposta (el títol, «Castle + Pingu   3/7»): els de «sin serie principal» compten per a una d'aquestes,
+    # les sèries de cada bloc (el títol, «Castle + Pingu   3/7»): els de «sin serie principal» compten per a una d'aquestes,
     # no per a la sèrie que diu la línia, que és d'un altre grup i semblaria que li falten personatges
-    here = {p.strip().casefold() for p in re.sub(r"^\d+\.\s+|\s+\d+\s*/\s*\d+$", "", title.strip()).split(" + ")} if title else set()
-    owner_of = lambda k: next((s for s in member.get(k, []) if not here or s.casefold() in here), None)
+    block_here, all_here = set(), set()
+    total, has_title = 0, False
+    owner_of = lambda k: next((s for s in member.get(k, []) if not block_here or s.casefold() in block_here), None)
     got, extra, real, lost, renamed = {}, [], {}, [], []
     foot = False  # a partir de «Pers. sin serie principal en este paquete:», personatges d'altres sèries
     for raw in rows:
+        stripped = raw.strip()
+        stripped_low = stripped.casefold()
+        if (IMASO_TITLE.match(stripped) and " => " not in stripped and "💞" not in stripped
+                and not any(stripped_low.endswith(" - " + s.casefold()) for s in normal)):
+            foot = False
+            has_title = True
+            block_here = {p.strip().casefold() for p in re.sub(r"^\d+\.\s+|\s+\d+\s*/\s*\d+$", "", stripped).split(" + ")}
+            all_here |= block_here
+            total += int(re.search(r"(\d+)\s*$", stripped).group(1))
+            continue
         line = re.sub(r"^\d+\.\s+", "", raw.replace("⭐", "").strip())
         low = line.casefold()
         if (got or extra or lost) and " - " not in line and line.endswith(":") and not line.startswith(":"):
@@ -1663,7 +1673,7 @@ def update_all(text, new=()):
     for s, found in got.items():
         old = len(parse_owners(files[s].read_text(encoding="utf-8-sig"))) if s in files else 0  # sense repetits
         if len(found) < old:
-            if here and s.casefold() not in here:  # no l'has demanat: una pel·lícula sense personatges propis («Candace Against the Universe» → Phineas and Ferb)
+            if all_here and s.casefold() not in all_here:  # no l'has demanat: una pel·lícula sense personatges propis («Candace Against the Universe» → Phineas and Ferb)
                 mine.append(s)
                 continue
             short.append(t("{serie} ({n} de {old})", serie=s, n=len(found), old=old))
@@ -1683,8 +1693,7 @@ def update_all(text, new=()):
         raise ValueError(t("No he trobat cap personatge de les teves sèries. Copia tots els missatges que t'ha enviat Mudae."))
     # sense «No hi surten»: amb l'ordre per grups, les sèries dels altres grups no hi surten mai
     warn = []
-    total = int(re.search(r"(\d+)\s*$", title).group(1)) if title else read
-    if read < total:
+    if has_title and read < total:
         warn.append(t("Mudae diu {total} personatges i n'he llegit {n}.", total=total, n=read))
     if lost:
         warn.append(t("No sé de quina de les teves sèries són {names}: posa al dia aquella sèrie amb «Una sèrie ($imaso)».", names=", ".join(lost[:10])))
