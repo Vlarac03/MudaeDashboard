@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-APP_VERSION = "2.0.8"
+APP_VERSION = "2.0.9"
 EXE_NAME = "MudaeDashboard.exe"
 SETUP_NAME = "MudaeDashboard-Setup.exe"
 FROZEN = bool(getattr(sys, "frozen", False))
