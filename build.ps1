@@ -14,7 +14,7 @@ $assets = Join-Path $PSScriptRoot "assets\icona-256.png"
 $dist = Join-Path $PSScriptRoot "dist"
 
 $verLine = Select-String -Path (Join-Path $PSScriptRoot "mudae.py") -Pattern 'APP_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
-$ver = if ($verLine) { $verLine.Matches[0].Groups[1].Value } else { "2.0.10" }
+$ver = if ($verLine) { $verLine.Matches[0].Groups[1].Value } else { "2.0.11" }
 
 if (-not $SkipBuild) {
   python -m PyInstaller --onedir --noconsole --noconfirm --name MudaeDashboard --icon $ico `
