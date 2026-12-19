@@ -799,6 +799,9 @@ ES = {
     "Posar {cmd} a Avui": "Poner {cmd} en Hoy",
     "Actiu a Avui": "Activo en Hoy",
     "Tornar a $m": "Volver a $m",
+    "Fa {n} dies que no actualitzes les sèries ($imaa+os)": "Hace {n} días que no actualizas las series ($imaa+os)",
+    "Fa {n} dies que no actualitzes {cmd}": "Hace {n} días que no actualizas {cmd}",
+    "{n} personatges teus no surten al harem: torna a enganxar el $mma+s": "{n} personajes tuyos no salen en el harem: vuelve a pegar el $mma+s",
 }
 
 EN = {
@@ -1596,6 +1599,9 @@ EN = {
     "Posar {cmd} a Avui": "Use {cmd} in Today",
     "Actiu a Avui": "Active in Today",
     "Tornar a $m": "Reset to $m",
+    "Fa {n} dies que no actualitzes les sèries ($imaa+os)": "You haven't updated your series in {n} days ($imaa+os)",
+    "Fa {n} dies que no actualitzes {cmd}": "You haven't updated {cmd} in {n} days",
+    "{n} personatges teus no surten al harem: torna a enganxar el $mma+s": "{n} of your characters are missing from your harem: paste $mma+s again",
 }
 
 STRINGS = {"es": ES, "en": EN}

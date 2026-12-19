@@ -395,10 +395,12 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
   let { els, millRead: mr } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000 }, coll1);
   assert.match(els.perkNext.innerHTML, /\$opp Harry Potter/);
   assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Harry Potter · Millora 10/);
+  assert.match(els.alertsList._alertsHtml || '', /data-copy="\$opp Harry Potter"/);
   // 2) M.sp = 5000 sense opps i n10 = 86 (bonus +1.720 spheres, 97 personatges): demana $mmz10+s i avisa a Avui
   ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+1.720 spheres']] }, collBig));
   assert.match(els.perkNext.innerHTML, /\$mmz10\+s/);
   assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: Millora 10 \(\$mmz10\+s\)/);
+  assert.match(els.alertsList._alertsHtml || '', /data-copy="\$mmz10\+s"/);
   // 3) Sèrie seleccionada al màxim: canvia i desa a la sèrie incompleta amb més millores 10 (Castle 1/2 abans que ABBA 0/1)
   const coll2 = { ...coll1, ABBA: [{ n: 'Agnetha', st: 'Meu' }], Castle: [{ n: 'Kate Beckett', st: 'Meu' }, { n: 'Rick Castle', st: 'Meu' }] };
   let lsMap;
@@ -410,6 +412,7 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
   // 4) done10 = true (100 personatges amb la 10) sense $os i M.sp = 5000: avisa Botiga d'esferes ($os)
   ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+2.000 spheres']], opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, coll1));
   assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: \$os \(4.*000\)/);
+  assert.match(els.alertsList._alertsHtml || '', /data-copy="\$os"/);
   // 5) M.opp antic sense la 10 + enganxar $mmz10+s amb emojis/claus/notes -> sincronitza M.opp i passa al següent personatge
   ({ els, lsMap, millRead: mr } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, opp: { name: 'Harry Potter', levels: Array(10).fill(0) } }, coll1));
   mr('Harry Potter · :bronzekey: (1) **1.000** <:sp:123> - 10\n');
@@ -436,6 +439,7 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
   // 9) #perkMode = 'shop' desbloqueja la botiga ($os) encara que n10 < 100
   ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000, bonus: [['$oh bono diario', '+200 spheres']], opps: { 'Harry Potter': [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, collBig, { 'mudae-perkMode': 'shop' }));
   assert.match(els.alertsList._alertsHtml || '', /Ja pots pagar: \$os \(4.*000\)/);
+  assert.match(els.alertsList._alertsHtml || '', /data-copy="\$os"/);
   // 10) #perk10Tag mostra el recompte tant amb M.opp com sense, i s'amaga amb n10 = 0
   ({ els } = runMill({ b: allBadges, f: [], tv: 5000, sp: 5000 }, coll1));
   assert.equal(els.perk10Tag.hidden, true);
@@ -467,6 +471,30 @@ assert.deepEqual(readMudae('0 $oh restantes para hoy\nCapital: 4.200', 5000), { 
   res = runStale(['Harry Potter'], { "Howl's Moving Castle": [40, 'Studio Ghibli'] }, { harem: today, wishlist: today, series: { 'Harry Potter': today, 'Studio Ghibli': old } });
   assert.deepEqual(res.oldest, ['Studio Ghibli', old]);
   assert.match(res.alertsHtml, /\$imaa\+os/);
+  // 12) Avisos setmanals separats i clicables (data-copy), tret de $imaa+os que va al menú especial de Posar al dia; i $build a mill-ready
+  {
+    const staleMs = Date.now() - 10 * 864e5;
+    const oldestSeries = makeOldest(['Harry Potter', 'Castle'], {}, { harem: today, wishlist: today, series: { 'Harry Potter': today, Castle: old } });
+    const { els: sepEls } = runMill(
+      { b: allBadges, f: [], tv: 5000, k: 10000, at: { $kt: staleMs, $k: staleMs, '$mmk=s': staleMs, $opp: staleMs } },
+      {}, {}, { META: { harem: today, wishlist: today, series: { 'Harry Potter': today, Castle: old } }, days: daysFn, oldestSeries }
+    );
+    const html = sepEls.alertsList._alertsHtml || '';
+    const staleItems = html.match(/<li class="stale-alert">[\s\S]*?<\/li>/g) || [];
+    assert.equal(staleItems.length, 5);
+    const findStale = re => staleItems.find(li => re.test(li)) || '';
+    const serLi = findStale(/\$imaa\+os/);
+    assert.match(serLi, /data-goto="eines" data-gen="totes"/);
+    assert.doesNotMatch(serLi, /data-copy="\$imaa\+os"/);
+    for (const cmd of ['$kt', '$k', '$mmk=s', '$mmz10+s']) {
+      const escCmd = cmd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const li = findStale(new RegExp(`data-copy="${escCmd}"`));
+      assert.ok(li, `Falta avís separat per a ${cmd}`);
+      assert.match(li, new RegExp(`<button class="cmd" data-copy="${escCmd}">${escCmd}</button>`));
+      assert.doesNotMatch(li, /data-goto="mill"/);
+    }
+    assert.match(html, /<li class="mill-ready">[\s\S]*?data-copy="\$build \d+"[\s\S]*?<\/li>/);
+  }
 }
 
 // $mmz10+s amb emojis, claus, notes i negretes; i $opp amb línia en blanc o «Imagen»

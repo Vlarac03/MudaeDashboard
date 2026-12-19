@@ -280,12 +280,16 @@ function staleAlerts() {
     }
     const ser = typeof oldestSeries === 'function' ? oldestSeries() : Object.entries(META.series || {}).sort((a, b) => a[1].localeCompare(b[1]))[0];
     const sd = ser ? days(ser[1]) : null;
-    const weekly = [...(sd !== null && sd >= 7 ? ['$imaa+os'] : []),
-      ...Object.entries(M.at || {}).filter(([, t]) => Math.floor((Date.now() - t) / 864e5) >= 7).map(([c]) => c === '$opp' ? '$mmz10+s' : c)];
-    if (weekly.length) {
-      const goEines = weekly.length === 1 && weekly[0] === '$imaa+os';
-      rows.push(`<li class="stale-alert"><span class="tag">${esc(T('Setmanal'))}</span><span>${esc(T('Toca posar al dia (fa més de 7 dies): {list}', { list: weekly.join(' · ') }))}</span><button type="button" class="go" data-goto="${goEines ? 'eines' : 'mill'}"${goEines ? ' data-gen="totes"' : ''}>${esc(goEines ? T('Posar al dia') : T('Millores'))} →</button></li>`);
-      noti.push(weekly.join(', '));
+    if (sd !== null && sd >= 7) {
+      rows.push(`<li class="stale-alert"><span class="tag">${esc(T('Setmanal'))}</span><span>${esc(T('Fa {n} dies que no actualitzes les sèries ($imaa+os)', { n: sd }))}</span><button type="button" class="go" data-goto="eines" data-gen="totes">${esc(T('Posar al dia'))} →</button></li>`);
+      noti.push('$imaa+os');
+    }
+    for (const [rawCmd, t] of Object.entries(M.at || {})) {
+      const d = Math.floor((Date.now() - t) / 864e5);
+      if (d < 7) continue;
+      const cmd = rawCmd === '$opp' ? '$mmz10+s' : rawCmd;
+      rows.push(`<li class="stale-alert"><span class="tag">${esc(T('Setmanal'))}</span><span>${esc(T('Fa {n} dies que no actualitzes {cmd}', { n: d, cmd }))}</span><button class="cmd" data-copy="${esc(cmd)}">${esc(cmd)}</button></li>`);
+      noti.push(cmd);
     }
   }
   if (rows.length && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -303,8 +307,9 @@ function staleAlerts() {
 function millAlert(ready) {
   const ul = $id('alertsList');
   ul.querySelectorAll('.mill-ready, .stale-alert').forEach(x => x.remove());
-  ul.insertAdjacentHTML('afterbegin', ready.map(([id, card, what, cost]) => `<li class="mill-ready"><span class="tag good">${esc(card)}</span>`
+  ul.insertAdjacentHTML('afterbegin', ready.map(([id, card, what, cost, cmd]) => `<li class="mill-ready"><span class="tag good">${esc(card)}</span>`
     + `<span>${esc(T('Ja pots pagar: {what} ({cost})', { what, cost: fmtK(cost) }))}</span>`
+    + (cmd ? `<button class="cmd" data-copy="${esc(cmd)}">${esc(cmd)}</button>` : '')
     + `<button type="button" class="go" data-goto="mill" data-at="${id}">${esc(T('Millores'))} →</button></li>`).join(''));
   const stale = staleAlerts();
   if (stale.length) ul.insertAdjacentHTML('beforeend', stale.join(''));
@@ -349,7 +354,7 @@ function millDraw() {
     if (lvl[n] >= l || l !== lvl[n] + 1 || next.length >= 3) continue;
     const cost = price(n) && Math.round(price(n) * l * (lvl.Ruby >= 4 ? 0.75 : 1));
     if (cost) sum += cost;
-    if (!next.length && cost && k !== null && k >= cost) ready.push(['badgeBox', T('Insígnies'), `${n} ${['I', 'II', 'III', 'IV'][l - 1]}`, cost]);
+    if (!next.length && cost && k !== null && k >= cost) ready.push(['badgeBox', T('Insígnies'), `${n} ${['I', 'II', 'III', 'IV'][l - 1]}`, cost, '$' + n.toLowerCase()]);
     lvl[n] = l;
     next.push(`<li><button class="cmd" data-copy="$${n.toLowerCase()}">$${n.toLowerCase()}</button> <b>${esc(n)} ${['I', 'II', 'III', 'IV'][l - 1]}</b>` + (cost ? ` · ${fmtK(cost)}` : '')
       + (next.length ? '' : doneBtn('badge', n, l, cost))
@@ -381,7 +386,7 @@ function millDraw() {
   let html = cost == null ? T('Torre {t} · pisos {n}/12 · per saber què costa el següent, marca els pisos que tens i enganxa el $kt (o escriu el preu base)', { t: tw + 1, n: here })
     : T('Torre {t} · pisos {n}/12 · el següent costa {c}', { t: tw + 1, n: here, c: fmtK(cost) });
   if (cost != null && k !== null) html += ' · ' + (k >= cost ? T('el pots pagar') : T('et falten {n}', { n: fmtK(cost - k) }));
-  if (cost != null && k !== null && k >= cost && tw < 100) ready.push(['towerBox', T('Torre'), rec ? '$build ' + rec : T('el pis següent'), cost]);
+  if (cost != null && k !== null && k >= cost && tw < 100) ready.push(['towerBox', T('Torre'), rec ? '$build ' + rec : T('el pis següent'), cost, rec ? '$build ' + rec : '']);
   html = esc(html);
   if (!ok) html += '<br><span class="tag bad">' + esc(T('Segons el $kt, a la torre {t} tens {n} pisos: marca quins són a la llista', { t: tw + 1, n: here })) + '</span>';
   if (rec) html += `<br>${esc(T('Recomanat:'))} <button class="cmd" data-copy="$build ${rec}">$build ${rec}</button>` + doneBtn('floor', rec, 0, cost)
@@ -478,7 +483,7 @@ function millDraw() {
   const suggest10 = () => {
     const list = cands.length ? cands : fallbackCands;
     if (!list.length) return li(T('Posa la millora 10 a un altre personatge teu que no regalaràs: $opp <personatge>.'));
-    if (M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${list[0]} · ${T('Millora {n}', { n: 10 })}`, 1000]);
+    if (M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${list[0]} · ${T('Millora {n}', { n: 10 })}`, 1000, '$opp ' + list[0]]);
     return (pick && !cands.length ? li(T('Els teus personatges de {s} ja la tenen tots (dels que has enganxat amb el $opp): tria una altra sèrie.', { s: pick })) : '') + put10(list);
   };
   if (!M.opp) {
@@ -487,7 +492,7 @@ function millDraw() {
         if (n10 === 0 && fallbackCands.length) perkHtml = suggest10();
         else if (n10 > 0) {
           perkHtml = `<li><button class="cmd" data-copy="$mmz10+s">$mmz10+s</button> ${esc(T('Enganxa el $mmz10+s per saber quins personatges ja tenen la millora 10 i a qui posar-la.'))}</li>`;
-          if (M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${T('Millora {n}', { n: 10 })} ($mmz10+s)`, 1000]);
+          if (M.sp >= 1000) ready.push(['perkBox', T('Esferes'), `${T('Millora {n}', { n: 10 })} ($mmz10+s)`, 1000, '$mmz10+s']);
         } else perkHtml = li(T('Enganxa un $opp <personatge> per veure-hi els nivells'));
       } else perkHtml = suggest10();
     } else {
@@ -496,7 +501,7 @@ function millDraw() {
         : T('Aquest no et surt sovint: no hi gastis més. Posa les millores 9, 5, 4, 3 i 2 als que et surten més (mira el $mmy=s); la botiga, després.'));
       if (!perksDone && oftenTodo.length) {
         perkHtml += oftenBtns();
-        if (M.sp >= 200) ready.push(['perkBox', T('Esferes'), `${oftenTodo[0]} · $opp`, 200]);
+        if (M.sp >= 200) ready.push(['perkBox', T('Esferes'), `${oftenTodo[0]} · $opp`, 200, '$opp ' + oftenTodo[0]]);
       }
     }
   } else if (R) {  // té esferes a les 1-9 i no et surt sovint: millor tornar-les ($or) i posar-les a la 10
@@ -504,18 +509,18 @@ function millDraw() {
     perkHtml = `<li><button class="cmd" data-copy="${esc('$or ' + name)}">${esc('$or ' + name)}</button> <b>${esc(T('Reemborsa les esferes'))}</b> · `
       + esc(T("et torna {b} de les {t} que hi has posat (perds el 10 %), també les de la millora 10", { b: fmtK(R.back), t: fmtK(R.total) })) + '</li>'
       + put10([name, ...cands].slice(0, Math.max(1, Math.min(4, Math.floor(budget / 1000)))), budget);
-    if (budget >= 1000) ready.push(['perkBox', T('Esferes'), '$or ' + name + ' · ' + T('Millora {n}', { n: 10 }), 1000]);
+    if (budget >= 1000) ready.push(['perkBox', T('Esferes'), '$or ' + name + ' · ' + T('Millora {n}', { n: 10 }), 1000, '$or ' + name]);
   } else {
     const buys = nextBuys(M.opp.levels, done10 && (often || stage3) ? POST10 : often || stage3 ? PORD : (force10 || n10 < 100) ? [10] : [], perkMax, perkCost);
     perkHtml = buyList(buys, ('$opp ' + M.opp.name).trim(), PDESC, 'perk');
-    if (buys.length && M.sp >= buys[0].cost) ready.push(['perkBox', T('Esferes'), `${M.opp.name} · ${T('Millora {n}', { n: buys[0].n })} · LVL ${buys[0].l}`, buys[0].cost]);
+    if (buys.length && M.sp >= buys[0].cost) ready.push(['perkBox', T('Esferes'), `${M.opp.name} · ${T('Millora {n}', { n: buys[0].n })} · LVL ${buys[0].l}`, buys[0].cost, ('$opp ' + M.opp.name).trim()]);
     if (!perkHtml && !often && !stage3) {  // aquest ja té la 10: la 10, a uns altres, o, si ja la tenen tots, la botiga
       if (done10) {
         perkHtml = li(shopOk ? T('Para de gastar en personatges que no et surten sovint: ara, la botiga d\'esferes ($os).')
           : T('Aquest no et surt sovint: no hi gastis més. Posa les millores 9, 5, 4, 3 i 2 als que et surten més (mira el $mmy=s); la botiga, després.'));
         if (!perksDone && oftenTodo.length) {
           perkHtml += oftenBtns();
-          if (M.sp >= 200) ready.push(['perkBox', T('Esferes'), `${oftenTodo[0]} · $opp`, 200]);
+          if (M.sp >= 200) ready.push(['perkBox', T('Esferes'), `${oftenTodo[0]} · $opp`, 200, '$opp ' + oftenTodo[0]]);
         }
       } else perkHtml = suggest10();
     }
@@ -554,8 +559,8 @@ function millDraw() {
       : '<li class="muted">' + esc(T('Encara no: abans, la millora 10 als teus personatges (en tens {n} de {t}). Cada 1.000 esferes et donen +20 cada dia, i gairebé tota la botiga només reforça les millores 1-9, que funcionen quan et surt el personatge.', { n: n10, t: goal10 })) + '</li>')
     + (!M.shop ? li(T('Enganxa el $os per veure-hi els nivells'))
     : (shopOk ? buyList(shopBuys, '$os', SDESC, 'shop') || li(T('Ja tens al màxim les que et serveixen. Les altres reforcen millores que cap personatge teu no té.')) : '') + (stage3 ? li(STAGE3) : ''));
-  if (shopOk && shopBuys.length && M.sp >= shopBuys[0].cost) ready.push(['shopBox', T("Botiga d'esferes"), `${T('Millora {n}', { n: shopBuys[0].n })} · LVL ${shopBuys[0].l}`, shopBuys[0].cost]);
-  else if (shopOk && !M.shop && M.sp >= 4000) ready.push(['shopBox', T("Botiga d'esferes"), '$os', 4000]);
+  if (shopOk && shopBuys.length && M.sp >= shopBuys[0].cost) ready.push(['shopBox', T("Botiga d'esferes"), `${T('Millora {n}', { n: shopBuys[0].n })} · LVL ${shopBuys[0].l}`, shopBuys[0].cost, '$os']);
+  else if (shopOk && !M.shop && M.sp >= 4000) ready.push(['shopBox', T("Botiga d'esferes"), '$os', 4000, '$os']);
   millAlert(ready);
   if (window.pendDraw) pendDraw();
 }
